@@ -4,6 +4,8 @@ description: Surfaces built from the catalog, a view of an agent step's result, 
 version: 0.21.0
 ---
 
+> **In a step file.** A view is an ask: `await ask({ type: "surface", … })` or `{ type: "widget", … }` shows it, with the data the step hands it. The keys below are the ask’s. In the JSON examples, `id`, `title` and `next` are those of a step in version 0.2.0: in a step file the step is the file, and its way is what it returns. Texts such as `{{topic}}` are built in code there, from `run.input` and `run.steps`.
+
 A result can show as a view instead of a plain table. There are three ways:
 
 | Way | What it is | Costs per run |

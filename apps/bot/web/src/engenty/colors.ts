@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC-BY-4.0
-// From engenty wizards, apps/web/src/engenty/colors.ts.
+// From engenty wizards, apps/studio/src/engenty/colors.ts.
 /**
  * Fills, one per engenty kind: the vibrant engenty cast. Fixed, high-chroma colours rather than
  * the semantic accents (`--moss` is the success green, `--rose` the danger red), which sit

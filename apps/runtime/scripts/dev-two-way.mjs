@@ -154,7 +154,7 @@ run("cloud", 34, "pnpm", tsx, {
   MANAGE_CLIENT_SECRET: "dev",
   MANAGE_SERVICE_KEY: SERVICE_KEY,
 });
-run("cloud-ui", 36, "pnpm", ["exec", "vite", "--port", "5182", "--strictPort"], { API_PORT: "8891" }, join(ROOT, "apps/web"));
+run("cloud-ui", 36, "pnpm", ["exec", "vite", "--port", "5182", "--strictPort"], { API_PORT: "8891" }, join(ROOT, "apps/studio"));
 run("computer", 32, "pnpm", tsx, {
   ...quiet,
   DATA_DIR: join(DATA, "computer"),
@@ -167,7 +167,7 @@ run("computer", 32, "pnpm", tsx, {
   LOCAL_ACCESS_KEY: ACCESS_KEY,
   DEV_LOGIN: "1",
 });
-run("ui", 35, "pnpm", ["exec", "vite", "--port", "5181", "--strictPort"], { API_PORT: "24368" }, join(ROOT, "apps/web"));
+run("ui", 35, "pnpm", ["exec", "vite", "--port", "5181", "--strictPort"], { API_PORT: "24368" }, join(ROOT, "apps/studio"));
 
 let stopping = false;
 function stop(code = 0) {

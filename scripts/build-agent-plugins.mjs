@@ -69,8 +69,8 @@ write("plugin.json", { ...portable, version, homepage: url });
 
 // The app's icon, as the directories show it.
 mkdirSync(join(out, "assets"), { recursive: true });
-cpSync(join(root, "apps/web/public/icons/icon-512.png"), join(out, "assets/logo.png"));
-cpSync(join(root, "apps/web/public/icons/icon-192.png"), join(out, "assets/icon.png"));
+cpSync(join(root, "apps/studio/public/icons/icon-512.png"), join(out, "assets/logo.png"));
+cpSync(join(root, "apps/studio/public/icons/icon-192.png"), join(out, "assets/icon.png"));
 
 // Claude Code and VS Code: `type` is required, a `url` without it reads as a local command.
 write(".mcp.json", { mcpServers: { [SERVER]: { type: "http", url: mcpUrl } } });

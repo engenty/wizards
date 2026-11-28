@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/ui/file-preview.tsx.
+// From engenty wizards, apps/studio/src/ui/file-preview.tsx.
 import {
   ChevronLeft,
   ChevronRight,

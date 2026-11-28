@@ -4,6 +4,8 @@ description: A motion-graphics step has an AI client write an animated video as 
 version: 0.11.2
 ---
 
+> **In a step file.** A video is an ask: `await ask({ type: "motion-graphics", brief, kit, format, seconds })` gives the video. The keys below are the ask’s. In the JSON examples, `id`, `title` and `next` are those of a step in version 0.2.0: in a step file the step is the file, and its way is what it returns. Texts such as `{{topic}}` are built in code there, from `run.input` and `run.steps`.
+
 A `motion-graphics` step makes an animated video: an explainer, a product spot, a short. An AI
 client writes the video as a web page (HTML, CSS and JavaScript) in a folder of its own. It looks
 at the frames and fixes them. The runtime then renders the page to an MP4.

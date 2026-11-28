@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/BlockEditor.tsx.
+// From engenty wizards, apps/studio/src/studio/space/blocks/BlockEditor.tsx.
 // The block editor for a document's Markdown: blocks (headings, lists, tables, …) that look like
 // the text read, a `/` menu, a handle per block and a bubble over selected text. The text stays
 // Markdown: see markdown.ts for how a small edit stays a small change.

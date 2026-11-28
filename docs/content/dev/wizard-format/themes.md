@@ -4,6 +4,8 @@ description: How a wizard looks, from colours and fonts to shape and effects, ke
 version: 0.9.1
 ---
 
+> **Version 0.2.0.** The file of version 0.3.0 has no place for `themes` yet: such a wizard wears its space’s brand. Themes as this page describes them belong to wizards of version 0.2.0.
+
 A theme is how a wizard’s pages look: the colours of light and dark pages, two fonts, the shape of
 corners, cards and headings, and effects such as spider webs, embers or snow. A theme is a
 document of its own. It lives in the space, several wizards can wear it, and a wizard file

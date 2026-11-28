@@ -16,17 +16,17 @@ royalties, as long as you give credit, for example:
 
 These files describe what the figures look like and are under CC BY 4.0:
 
-- apps/web/src/engenty/engenty.tsx, colors.ts, forms.ts, helmet.tsx, logo.tsx,
+- apps/studio/src/engenty/engenty.tsx, colors.ts, forms.ts, helmet.tsx, logo.tsx,
   goose-helmet-fit.ts, assets/goose-helmet.bin, assets/goose-helmet-livery.webp
 - apps/runtime/src/services/engenty-shapes.ts, plugin/hooks/engenty.ts
 - assets/engenty/: every flat figure as a 512 px PNG, plain and, for round, drop, dome, flame,
   oval, sprout and tower, with the helmet
-- apps/web/public/favicon.svg, apps/web/public/icons/, apps/docs/public/favicon.svg
+- apps/studio/public/favicon.svg, apps/studio/public/icons/, apps/docs/public/favicon.svg
 - docs/assets/engenty.svg
 
 The figures are under CC BY 4.0 wherever else they appear in this repository too: in the
 screenshots docs/assets/setup.png, studio.png and wizard.png, and as the pixel engenty that
-apps/web/public/install.sh draws. The rest of those files is under the Functional Source License.
+apps/studio/public/install.sh draws. The rest of those files is under the Functional Source License.
 
 The code that renders, animates and deforms the figures (the fur and jelly renderers and
 their shaders, the helmet's geometry and shaders, gaze and motion) stays under the Functional

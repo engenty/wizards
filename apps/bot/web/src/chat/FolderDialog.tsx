@@ -1,4 +1,4 @@
-// The wording follows engenty wizards' MountDialog (apps/web/src/studio/space/Dateien.tsx).
+// The wording follows engenty wizards' MountDialog (apps/studio/src/studio/space/Dateien.tsx).
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { Folder } from "@wizards-bot/protocol";

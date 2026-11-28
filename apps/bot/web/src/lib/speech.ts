@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/lib/speech.ts: the browser's own recognition. A home has
+// From engenty wizards, apps/studio/src/lib/speech.ts: the browser's own recognition. A home has
 // no route that writes a recording down, so there is no dictation where the browser has none.
 import { useEffect, useRef, useState } from "react";
 

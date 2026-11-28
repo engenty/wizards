@@ -1,4 +1,4 @@
-// The palette after engenty wizards' search of Wissen (apps/web/src/studio/space/KnowledgePalette.tsx):
+// The palette after engenty wizards' search of Wissen (apps/studio/src/studio/space/KnowledgePalette.tsx):
 // the field on top, the rows under it, the keys at the foot.
 import { useQuery } from "@tanstack/react-query";
 import type { Agent, SearchHit } from "@wizards-bot/protocol";

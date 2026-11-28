@@ -9,7 +9,7 @@ are (`LANGS`, the string tables of v0.5.8).
 
 - A wizard opens in its own language, always: `wizardLang(def)`.
 - Where the viewer's own language differs, the page shows a switch beside the theme toggle: the
-  same two-sided pill as `LangSwitch` (`apps/web/src/studio/LangSwitch.tsx`), tone `ground` on
+  same two-sided pill as `LangSwitch` (`apps/studio/src/studio/LangSwitch.tsx`), tone `ground` on
   the wizard's colour. One side is the wizard's own language, the other the viewer's; the lit
   side is named in full on the white thumb, the other side shows its code ("EN · Italiano").
   Reference: the Onboarding frame of https://claude.ai/artifact/NHTFhd1bx1uf1SbzwJ5zdn. The

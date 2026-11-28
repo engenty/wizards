@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/editor/WizardQr.tsx (`qrSvg`, `QrImage`, `QrCode`).
+// From engenty wizards, apps/studio/src/studio/editor/WizardQr.tsx (`qrSvg`, `QrImage`, `QrCode`).
 import { useMemo } from "react";
 import { renderSVG } from "uqr";
 import { cn } from "./index";

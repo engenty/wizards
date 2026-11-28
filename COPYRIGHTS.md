@@ -32,7 +32,7 @@ licence ([plugin/LICENSE](plugin/LICENSE)), except the engenty figures in it.
 
 The engenty figures are free artwork under CC BY 4.0 ([LICENSE-FIGURES](LICENSE-FIGURES)): use,
 change and share them, commercially too, with credit. That covers the files that describe what
-they look like (`apps/web/src/engenty/engenty.tsx`, `colors.ts`, `forms.ts`,
+they look like (`apps/studio/src/engenty/engenty.tsx`, `colors.ts`, `forms.ts`,
 `helmet.tsx`, `goose-helmet-fit.ts`, the helmet's mesh and livery, `logo.tsx`,
 `apps/runtime/src/services/engenty-shapes.ts`, `apps/portal/src/engenty-shapes.ts`, `plugin/claude-code/engenty.ts`, the PNGs in
 `assets/engenty/`, the favicons and app icons); each text file among
@@ -49,12 +49,12 @@ mascot, in advertising or on merchandise needs permission ([TRADEMARKS.md](TRADE
 
 | Files | Source | Terms |
 |---|---|---|
-| `apps/web/public/ai-labels/*.svg` | the European Commission's icons for marking AI-generated and AI-modified content (AI Act, Art. 50), as published by the Commission | © European Union; reused unchanged under the Commission's reuse policy (Decision 2011/833/EU) |
+| `apps/studio/public/ai-labels/*.svg` | the European Commission's icons for marking AI-generated and AI-modified content (AI Act, Art. 50), as published by the Commission | © European Union; reused unchanged under the Commission's reuse policy (Decision 2011/833/EU) |
 
 ## Third-party software
 
 What the runtime, the studio and the runner are built with and run on, under its own licence,
-as the studio's About page shows it (`apps/web/src/about/oss-credits.json`). The full licence
+as the studio's About page shows it (`apps/studio/src/about/oss-credits.json`). The full licence
 text of each package is in the package itself (`node_modules/<name>/LICENSE`). Written by
 `pnpm about:data --credits`; run it after a dependency changes.
 
@@ -150,7 +150,7 @@ Declared by two or more of the workspaces below:
 | [word-extractor](https://github.com/morungos/node-word-extractor) | 1.0.4 | MIT |
 | [yaml](https://eemeli.org/yaml/) | 2.9.1 | ISC |
 
-### studio (apps/web)
+### studio (apps/studio)
 
 | Package | Version | Licence |
 |---|---|---|

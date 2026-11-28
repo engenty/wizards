@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { ENGENTY_SVG, type EngentyKind } from "./engenty-shapes";
 
 /**
- * A wizard's engenty, as the studio's `Engenty` draws it (apps/web/src/engenty/engenty.tsx,
- * written out by apps/web/scripts/engenty-shapes.tsx): one eye, its idle morph and blink. In the
+ * A wizard's engenty, as the studio's `Engenty` draws it (apps/studio/src/engenty/engenty.tsx,
+ * written out by apps/studio/scripts/engenty-shapes.tsx): one eye, its idle morph and blink. In the
  * portal engenties stand only for wizards: on their cards, starters and runs.
  */
 export function Engenty({ kind, size = 40 }: { kind: string; size?: number }) {

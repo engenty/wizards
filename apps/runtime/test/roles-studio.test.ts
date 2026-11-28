@@ -63,7 +63,7 @@ describe("RUNTIME_ROLE=studio", () => {
   });
 
   it("serves the studio's pages, not the wizards'", async () => {
-    if (!existsSync(join(import.meta.dirname, "../../web/dist/index.html"))) {
+    if (!existsSync(join(import.meta.dirname, "../../studio/dist/index.html"))) {
       return;
     }
     expect((await get("/studio/")).status).toBe(200);

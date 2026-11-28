@@ -4,6 +4,8 @@ description: What an AI step’s model gets, its tools, output, model class and 
 version: 0.18.0
 ---
 
+> **In a step file.** An agent is an ask: `await ask({ type: "agent", model: "standard", instructions, tools, fields })` gives its text, or the keys of its `fields`. A connection’s actions are named `<connection>.<action>`, and every other tool must be in the file’s `requires.tools`. A code step of version 0.2.0 is plain code in the step file. The keys below are the ask’s. In the JSON examples, `id`, `title` and `next` are those of a step in version 0.2.0: in a step file the step is the file, and its way is what it returns. Texts such as `{{topic}}` are built in code there, from `run.input` and `run.steps`.
+
 An `agent` step is an AI step. It reads its `instructions`, may call tools, and returns its
 output.
 
@@ -53,7 +55,7 @@ The task follows:
   photos attached, in the person’s order. A model that reads images looks at them itself.
 - **Files.** Every other upload by name, to read with `read_document` or `scan_documents`.
 - **An earlier attempt.** When a branch sends the run back to this step, what it made last time.
-  See [Branches and loops](./branches.md).
+  See [Ways and loops](./branches.md).
 - **A change request.** After a [review](./review-and-result.md), the person’s note and the
   result it changes.
 
@@ -205,7 +207,7 @@ them in one fast, cheap call to the `classifier` class:
 A decision has no `tools`, `foreach`, `model` or `maker`. A branch reads its answer as
 `steps.<id>.<field>`, and `steps.<id>.<field>.p` is how sure it is, from 0 to 1. With the person’s
 uploads to look at, it runs as an agent step on the `classifier` class. See
-[Branches and loops](./branches.md).
+[Ways and loops](./branches.md).
 
 ## Tool steps
 

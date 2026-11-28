@@ -30,7 +30,7 @@ key and Ollama:
 | `wizards-apple`: a Swift helper, one process per call — `status`, `generate` with a JSON schema turned into a `DynamicGenerationSchema`, `transcribe` (SpeechAnalyzer) | `apps/runtime/apple/main.swift` + `Shared.swift` (the code the app's module runs as well), built by `apps/runtime/scripts/build-apple.mjs` into `dist/apple/` |
 | The models: `apple:default`, `apple:tagging` (text; the harness base runs it like a client, tools become warnings), `apple:transcribe` (voice notes, nothing paid) | `apps/runtime/src/harness/apple.ts` |
 | Where a class runs: `apple` is a local provider; the availability and its reason in `GET /api/studio/models` (`apple`) | `apps/runtime/src/models.ts` |
-| The choice "Apple Intelligence" under Text & reasoning (binds Classifier and Standard, enabled once Apple Intelligence answers) and under Voice notes (binds `audio`), shown only where the machine supports it; the same choice on the first-start setup | `apps/web/src/studio/Models.tsx`, `SetupPage.tsx` |
+| The choice "Apple Intelligence" under Text & reasoning (binds Classifier and Standard, enabled once Apple Intelligence answers) and under Voice notes (binds `audio`), shown only where the machine supports it; the same choice on the first-start setup | `apps/studio/src/studio/Models.tsx`, `SetupPage.tsx` |
 | The release: a `macos-26` job builds the helper, the package made on Linux takes it in | `.github/workflows/release.yml`, `scripts/npm-package.mjs --apple` |
 
 Measured on an M-series Mac on macOS 26.5: 1.3 s for the first answer of a process, 0.4–0.7 s
@@ -51,7 +51,7 @@ for a run open in the app. Worth it for cloud runs — nothing paid, the text st
 |---|---|
 | The Expo module `AppleIntelligence`: `status`, `generate`, `transcribe` — a copy of the Mac helper's `Shared.swift` (keep the two the same), weak-linked frameworks, nothing before iOS 26 | engenty-wizards-apps: `mobile/modules/apple-intelligence/` |
 | Two bridge abilities, named to a page only where the phone has them: `transcribe` on iOS 26, `think` once Apple Intelligence answers (`appAbilities`) | engenty-wizards-apps: `mobile/src/bridge/{script,handle}.ts`, `mobile/src/app/run.tsx` |
-| The runner: a recording is written down by the phone before the field keeps it (the server then skips its own transcription); on every connect of the run's stream it offers the phone for Classifier and Standard (`POST /api/runs/:id/device`), answers `device` events through `think`, and posts the answer | `apps/web/src/runner/{phone.ts,voice.tsx,useRun.ts}`, `lib/app.ts` |
+| The runner: a recording is written down by the phone before the field keeps it (the server then skips its own transcription); on every connect of the run's stream it offers the phone for Classifier and Standard (`POST /api/runs/:id/device`), answers `device` events through `think`, and posts the answer | `apps/studio/src/runner/{phone.ts,voice.tsx,useRun.ts}`, `lib/app.ts` |
 | The runtime: a run's device as a model first — `DeviceModel` wraps the class's own model, asks over the stream, falls back when the phone does not answer in 60 s, errs, the prompt is over 12k characters, or the call needs tools the step declared or has uploads to read | `apps/runtime/src/engine/device.ts`, `events.ts`, `routes/runs.ts`, `models.ts` (`textModel`, `attachTools`) |
 
 Checked end to end on the Mac with spoken audio and no bridge at all: headless Chrome with a

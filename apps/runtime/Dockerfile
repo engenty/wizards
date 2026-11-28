@@ -16,7 +16,7 @@ RUN npm install -g corepack@0.36.0 && corepack enable
 FROM base AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/runtime/package.json apps/runtime/
-COPY apps/web/package.json apps/web/
+COPY apps/studio/package.json apps/studio/
 COPY packages/chatviews/package.json packages/chatviews/
 COPY packages/shared/package.json packages/shared/
 COPY packages/wizards/package.json packages/wizards/
@@ -76,7 +76,7 @@ ENV NODE_ENV=production \
     SANDBOX_ENGINES_DIR=/opt/engines
 # Empty unless the image was built with SANDBOX_ENGINES; the sandbox stays off until SANDBOX_ENABLED=1.
 COPY --from=engines /opt/engines /opt/engines
-# The checkout's layout: the runtime finds the SPA (apps/web/dist) and the Claude Code plugin
+# The checkout's layout: the runtime finds the SPA (apps/studio/dist) and the Claude Code plugin
 # template (plugin/, filled with APP_URL at runtime) relative to its own files. The dependencies
 # first: they change least.
 COPY --from=prod-deps /app/node_modules ./node_modules
@@ -111,7 +111,7 @@ COPY --from=build /app/packages/model-providers/package.json ./packages/model-pr
 COPY --from=build /app/packages/model-providers/dist ./packages/model-providers/dist
 COPY --from=build /app/packages/model-setup/package.json ./packages/model-setup/
 COPY --from=build /app/packages/model-setup/dist ./packages/model-setup/dist
-COPY --from=build /app/apps/web/dist ./apps/web/dist
+COPY --from=build /app/apps/studio/dist ./apps/studio/dist
 COPY --from=build /app/plugin ./plugin
 # The plugins that ship with the runtime. Further ones go into a folder of PLUGINS_DIR.
 COPY --from=build /app/modules ./modules

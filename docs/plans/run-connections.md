@@ -125,7 +125,7 @@ Behind a switch in `.features` (`runConnections`), in small pull requests.
 | 1 | One store: a wizard's accounts and Goose's sign-ins become connections with an owner. The kept accounts move when a tenant's database opens | `connectors/`, `db/schema.ts`, `db/kept-accounts.ts` | Built, #680. Goose's sign-ins stay apart |
 | 2 | The lookup: the connections a run may use for a need, and the remembered choice | `connectors/person-connections.ts`, `broker/account.ts` | Built, #680 |
 | 3 | The card at the start of a run, and where a step waits for a sign-in. The line under „Was dieser Wizard sich merkt“ | `engine/runner.ts`, `engine/run-needs.ts`, `packages/runner` | Built, #682, #690 |
-| 4 | The check before a run reads connections. The wizard's page in the studio shows its needs and the space's choice | `engine/requirements.ts`, `apps/web/src/studio` | Built, #681, #689 |
+| 4 | The check before a run reads connections. The wizard's page in the studio shows its needs and the space's choice | `engine/requirements.ts`, `apps/studio/src/studio` | Built, #681, #689 |
 | 5 | The format: the field kind and `spaceConnection` leave | | Dropped: the 0.3.0 format has neither |
 | 6 | A need whose connector cannot connect here says so to the admin, with what is missing (`missingSetup`) | `connectors/builtin.ts`, the editor's notice | Built, #681 |
 

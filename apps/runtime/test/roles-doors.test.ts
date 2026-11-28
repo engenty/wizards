@@ -62,7 +62,7 @@ describe("RUNTIME_ROLE=doors", () => {
 
   it("serves the app's files, not the studio's pages", async () => {
     // Built: the files a wizard's page loads sit below /studio; the studio itself is not here.
-    if (!existsSync(join(import.meta.dirname, "../../web/dist/index.html"))) {
+    if (!existsSync(join(import.meta.dirname, "../../studio/dist/index.html"))) {
       return;
     }
     expect((await get("/w/abcdefgh")).status).toBe(200);

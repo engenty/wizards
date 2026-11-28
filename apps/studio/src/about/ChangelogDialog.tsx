@@ -78,7 +78,7 @@ export async function loadReleases(version?: string): Promise<ChangelogRelease[]
   if (version) {
     try {
       const response = await fetch(
-        `https://raw.githubusercontent.com/engenty/wizards/v${version}/apps/web/src/about/changelog.json`,
+        `https://raw.githubusercontent.com/engenty/wizards/v${version}/apps/studio/src/about/changelog.json`,
         { signal: AbortSignal.timeout(5000) },
       );
       if (response.ok) {
@@ -120,7 +120,7 @@ export function ReleaseNotes({ release }: { release: ChangelogRelease }) {
 }
 
 /**
- * What changed from release to release: apps/web/src/about/changelog.json, written by `pnpm release`.
+ * What changed from release to release: apps/studio/src/about/changelog.json, written by `pnpm release`.
  * With `version`, the changelog of that release instead of this build's.
  */
 export function ChangelogDialog({

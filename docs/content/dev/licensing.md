@@ -86,7 +86,7 @@ becomes MIT two years after it is published.
 
 | Part | Where |
 |---|---|
-| The studio | `apps/web` |
+| The studio | `apps/studio` |
 | The runtime and the `wizards` command | `apps/runtime`, `bin/` |
 | What your code imports, `@engenty/wizards` on npm | `packages/wizards` |
 | The rest of `packages/shared` | including `theme-look.ts`, which turns a theme into the look of a run |

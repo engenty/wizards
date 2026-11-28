@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/lib/i18n.ts and packages/shared/src/texts.ts: the table
+// From engenty wizards, apps/studio/src/lib/i18n.ts and packages/shared/src/texts.ts: the table
 // pattern, one line per key and language, plural forms by `{n}`.
 
 import { useSyncExternalStore } from "react";

@@ -645,7 +645,7 @@ function ZoomBar() {
       <button
         type="button"
         className={btn}
-        onClick={() => rf.fitView({ padding: 0.2, duration: 300 })}
+        onClick={() => rf.fitView({ padding: "8%", duration: 300 })}
         aria-label={t("editor.zoomFit")}
       >
         <Scan className="size-4" />

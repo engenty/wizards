@@ -168,7 +168,7 @@ Several pieces came from wizards in the first place (`text-merge`, the search ch
 
 | peer-it (`/Users/m/code/peer-it/packages/docs-ui/src`) | In Wissen | Where it goes |
 |---|---|---|
-| TipTap block editor with a lossless Markdown round trip: each block keeps its source and is written back byte for byte unless edited (`blocks/markdown.ts`; checked by `docs-ui/scripts/round-trip.ts`) | „Schreiben“ becomes the block editor; „Markdown“ is the CodeMirror view of the same text (the CodeMirror plan's reason against TipTap, lossy saves, no longer holds) | `apps/web/src/studio/space/PageEditor.tsx`, new `space/blocks/` |
+| TipTap block editor with a lossless Markdown round trip: each block keeps its source and is written back byte for byte unless edited (`blocks/markdown.ts`; checked by `docs-ui/scripts/round-trip.ts`) | „Schreiben“ becomes the block editor; „Markdown“ is the CodeMirror view of the same text (the CodeMirror plan's reason against TipTap, lossy saves, no longer holds) | `apps/studio/src/studio/space/PageEditor.tsx`, new `space/blocks/` |
 | Slash menu: text, headings, lists, task list, quote, code, table, divider, „Link to a page“, „Table from the docs“, „Image/Document from the docs“, upload | Same, with „Link zu einer Seite“, „Tabelle aus Wissen“ (embeds a Wissen table), „Datei aus Wissen“; uploads go into the page's folder | `blocks/slash.tsx` |
 | Block gutter: + and ⋮⋮ (drag, turn into, duplicate, delete); bubble menu for marks and links | Same | `blocks/gutter.tsx` |
 | A lone link to a CSV renders as an embedded table | A lone link to `tables/<slug>` renders the Wissen table | Reader and editor |

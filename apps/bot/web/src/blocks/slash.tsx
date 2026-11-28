@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/slash.tsx.
+// From engenty wizards, apps/studio/src/studio/space/blocks/slash.tsx.
 // The `/` menu: type a slash, pick a block.
 
 import { autoUpdate, computePosition, flip, offset, shift } from "@floating-ui/dom";

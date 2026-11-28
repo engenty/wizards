@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/components/ui/trace.tsx (shadcn/ui Trace), in this app's
+// From engenty wizards, apps/studio/src/components/ui/trace.tsx (shadcn/ui Trace), in this app's
 // tokens, with a button of its own for Base UI's collapsible.
 import { ChevronRight } from "lucide-react";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
