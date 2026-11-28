@@ -22,7 +22,7 @@ import { draftIssues, ownedWizard, publishedVersion } from "../services/wizards.
 /** Built by the web app (`vite.mcp-app.config.ts`) into one HTML file with everything inline. */
 const FLOW_APP_FILE = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../../../web/dist/mcp/flow.html",
+  "../../../studio/dist/mcp/flow.html",
 );
 
 const MISSING = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;padding:16px">

@@ -91,7 +91,7 @@ export async function status(paths: Layout, checks: boolean): Promise<number> {
   if (!nodeIsCurrent()) {
     problems.push(`Node ${process.version} is too old. engenty wizards needs 24.11 or newer.`);
   }
-  for (const part of ["apps/runtime/dist/index.js", "apps/web/dist/index.html", "plugin"]) {
+  for (const part of ["apps/runtime/dist/index.js", "apps/studio/dist/index.html", "plugin"]) {
     if (!existsSync(join(packageRoot, part))) {
       problems.push(`${part} is missing from this install (${tilde(packageRoot)}).`);
     }

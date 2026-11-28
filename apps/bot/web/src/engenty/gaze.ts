@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC-BY-4.0
-// From engenty wizards, apps/web/src/engenty/use-engenty-gaze.ts.
+// From engenty wizards, apps/studio/src/engenty/use-engenty-gaze.ts.
 import { useEffect } from "react";
 
 interface GazeHandle {

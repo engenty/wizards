@@ -22,7 +22,7 @@ All PRs into `feat/work-mode`, squash-merged, each behind a switch where it chan
 | A7a | #366 | Critical kinds (`CRITICAL_KINDS`), the bell, hourly mail, report to Manage, `GET …/broker/log` and `…/broker/ask`; migration 0038. |
 | — | #363 | A stale test stub (a plugin step without a holder). |
 | B0 | #364 | The `capabilities` switch. |
-| B1 | #365 | Fähigkeiten in the app bar, `/capabilities/<section>`, `/skills` and `/space/skills` redirect; `apps/web/src/studio/capabilities/sections.ts`. |
+| B1 | #365 | Fähigkeiten in the app bar, `/capabilities/<section>`, `/skills` and `/space/skills` redirect; `apps/studio/src/studio/capabilities/sections.ts`. |
 | B3 | #367 | Konto › Verbindungen (`GET /api/studio/person/sign-ins`), one sign-in flow for both pages. |
 | B4 | #368 | `space.membersStudio` (migration 0039), members reach the studio API only for spaces with the rule, reduced set, 403 elsewhere. |
 | B6 | #369 | `GET …/discover?q=`: skills.sh and integrations.sh in parallel, 10 s each, `added` / `setUp` marks. |
@@ -39,7 +39,7 @@ Tenant migrations 0032–0039 apply in order on a fresh data folder (seen in the
 
 - Broker: `apps/runtime/src/broker/` — `call.ts` (`brokerCall`, pure `decide`, `Who`, `Where`, `ActionKind`), `rwx.ts`, `grant.ts`, `log.ts`, `send.ts`, `host.ts`, `kept.ts`, `account.ts` (the one secret reader), `caller.ts`, `registry.ts`.
 - Connections: `apps/runtime/src/connectors/space-connections.ts`; routes `routes/connections.ts`, `routes/rules.ts`, `routes/broker.ts`, `routes/discover.ts`, `routes/person.ts` (sign-ins).
-- Studio: `apps/web/src/studio/capabilities/` (`CapabilitiesPage`, `SkillsSection`, `ConnectorsSection`, `ProtocolSection`, `DiscoverSection`, `protocol-words.ts`), `connection-sign-in.tsx`, `members-studio.tsx`, `space/SpaceSettings.tsx` (the members rule).
+- Studio: `apps/studio/src/studio/capabilities/` (`CapabilitiesPage`, `SkillsSection`, `ConnectorsSection`, `ProtocolSection`, `DiscoverSection`, `protocol-words.ts`), `connection-sign-in.tsx`, `members-studio.tsx`, `space/SpaceSettings.tsx` (the members rule).
 - Switches: `packages/shared/src/feature-flags.ts` — `capabilities`, `broker` (RWX enforcement, off), `skills`.
 
 ## Tests

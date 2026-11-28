@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cuts a release, locally and step by step. Reads the Conventional Commits since the last tag
 // via git-cliff, shows the compact changelog, asks patch / minor / major, lets you edit the
-// entry, then writes CHANGELOG.md and the app's copies under apps/web/src/about, bumps the root
+// entry, then writes CHANGELOG.md and the app's copies under apps/studio/src/about, bumps the root
 // package.json and commits on a branch release/vX.Y.Z. It never pushes: the
 // release reaches main as a pull request like any change. Once that is squash-merged,
 // `pnpm release:tag` sets the tag vX.Y.Z on main's release commit and pushes it — the tag ships.
@@ -37,8 +37,8 @@ const RELEASE_FILES = [
   "package.json",
   ...PLUGIN_MANIFESTS,
   "CHANGELOG.md",
-  "apps/web/src/about/changelog.json",
-  "apps/web/src/about/oss-credits.json",
+  "apps/studio/src/about/changelog.json",
+  "apps/studio/src/about/oss-credits.json",
   "COPYRIGHTS.md",
 ];
 

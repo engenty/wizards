@@ -4,9 +4,9 @@
     "includes": [
       "apps/runtime/src/**",
       "apps/runtime/*.ts",
-      "apps/web/src/**",
-      "apps/web/*.ts",
-      "apps/web/scripts/**",
+      "apps/studio/src/**",
+      "apps/studio/*.ts",
+      "apps/studio/scripts/**",
       "apps/portal/src/**",
       "apps/portal/server/**",
       "apps/portal/*.ts",
@@ -62,7 +62,7 @@
       "!apps/runtime/src/db/migrations",
       "!apps/runtime/src/engenty",
       "apps/runtime/src/engenty/shims/**",
-      "!apps/web/src/engenty",
+      "!apps/studio/src/engenty",
       "!packages/shared/src/engenty",
       "!!**/.claude",
       "!!**/dist"
@@ -86,7 +86,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/src/**", "!apps/web/src/**/*.test.ts"],
+      "includes": ["apps/studio/src/**", "!apps/studio/src/**/*.test.ts"],
       "linter": { "rules": { "suspicious": { "noFocusedTests": "off" } } }
     },
     {

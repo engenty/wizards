@@ -217,8 +217,8 @@ Decided on 2026-11-01 (replacing addresses with a client space's name or id):
   (`runTheme`, the main logo) through `look.ts`. The accent marks the main action only; ground and
   text stay calm; no gradients, banners or hero images. A calm gold marks what waits, the same
   for every firm. The engenty look where there is no brand.
-- **Engenties** are the studio's (`apps/web/src/engenty/engenty.tsx`), written out with their
-  idle morph to `apps/portal/src/engenty-shapes.ts` by `apps/web/scripts/engenty-shapes.tsx`:
+- **Engenties** are the studio's (`apps/studio/src/engenty/engenty.tsx`), written out with their
+  idle morph to `apps/portal/src/engenty-shapes.ts` by `apps/studio/scripts/engenty-shapes.tsx`:
   one eye, never drawn by hand.
 - **Languages:** German and English, by the browser, switchable. German gender-neutral
   (`docs/copy-style.md`), checked by `pnpm copy:check`.

@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // prefix for its keys]. A start is the declaration the object literal follows; `.en` / `.de` after it
 // takes that half of one object holding both languages.
 const TABLES = [
-  ["apps/web/src/lib/i18n.ts", "const en", "const de", ""],
+  ["apps/studio/src/lib/i18n.ts", "const en", "const de", ""],
   ["apps/portal/src/i18n.ts", "const en", "const de", "portal:"],
   ["packages/shared/src/runner-texts.ts", "const en", "const de", ""],
   ["packages/model-setup/src/texts.ts", "const en", "const de", "setup:"],
@@ -215,7 +215,7 @@ for (const [rule, pattern, userOnly] of [
 // Words a person reads, written straight into the code instead of a table: a string or JSX text with
 // German letters, or with two German words, in a file that holds no table.
 const SOURCE_DIRS = [
-  "apps/web/src",
+  "apps/studio/src",
   "apps/runtime/src",
   "packages/runner/src",
   "packages/shared/src",
@@ -223,9 +223,9 @@ const SOURCE_DIRS = [
 ];
 // German that is no UI copy: [file or folder, a piece of the line (none: all of it), why].
 const NOT_COPY = [
-  ["apps/web/src/dev", null, "the dev-only mascot builder, not shipped to people"],
+  ["apps/studio/src/dev", null, "the dev-only mascot builder, not shipped to people"],
   [
-    "apps/web/src/studio/space/page-words.ts",
+    "apps/studio/src/studio/space/page-words.ts",
     null,
     "the public page's own words in the page's language, as Manage writes them",
   ],

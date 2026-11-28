@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC-BY-4.0
 /**
- * The flat engenties of the studio (apps/web/src/engenty/engenty.tsx) at rest, as one SVG
+ * The flat engenties of the studio (apps/studio/src/engenty/engenty.tsx) at rest, as one SVG
  * string per kind: the same bodies, the one eye, no animation. The fills are the studio's
- * defaults (ENGENTY_FILL in apps/web/src/engenty/colors.ts).
+ * defaults (ENGENTY_FILL in apps/studio/src/engenty/colors.ts).
  */
 
 const FILL = {

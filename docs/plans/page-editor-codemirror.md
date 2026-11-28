@@ -1,7 +1,7 @@
 # Pages in CodeMirror
 
 > **2026-11-01: superseded for „Schreiben“.** Behind the switch `knowledgeTree`, a page of Wissen is
-> written in the block editor taken over from peer-it (`apps/web/src/studio/space/blocks/`,
+> written in the block editor taken over from peer-it (`apps/studio/src/studio/space/blocks/`,
 > [knowledge-base.md](knowledge-base.md), step 5). CodeMirror stays as the „Markdown“ tab of the
 > same text. The reason against Tiptap below, lossy saves, no longer holds: each block keeps its
 > source and is written back byte for byte unless it was edited (`blocks/markdown.test.ts`).
@@ -37,7 +37,7 @@ serves documents that are formatted text at heart, which pages are not.
 
 ## What exists today
 
-- **`apps/web/src/studio/project/PageEditor.tsx`** has three tabs:
+- **`apps/studio/src/studio/project/PageEditor.tsx`** has three tabs:
   - "Write": a plain `<textarea>`, monospace, `field-sizing-content`.
   - "Preview": `Markdown` from `@engenty/wizards-runner`. Clicking a `pages/…` link opens that
     page.
@@ -45,7 +45,7 @@ serves documents that are formatted text at heart, which pages are not.
 - **`useAutosave`** (`project/data.ts`) saves 700 ms after the last change. Last writer wins.
 - **`SurfaceEditor.tsx`** edits a view step's JSON in a textarea over a hand-made highlighting
   `<pre>`. That is a second editor built by hand, and the second user of a shared component.
-- There is no CodeMirror, Monaco or Tiptap in the studio. `apps/web` has no unit tests; the
+- There is no CodeMirror, Monaco or Tiptap in the studio. `apps/studio` has no unit tests; the
   browser tests use `playwright-core` (`apps/runtime/test/browser-fast`).
 - The live-changes plan has the page editor:
   - patched when nothing is unsaved;
@@ -57,7 +57,7 @@ serves documents that are formatted text at heart, which pages are not.
 
 ## Design
 
-### 1. One editor component: `apps/web/src/ui/code-editor/`
+### 1. One editor component: `apps/studio/src/ui/code-editor/`
 
 - **`CodeEditor`** is a React wrapper around one `EditorView`.
   - Props: `value`, `onChange`, `language` (`"markdown"` or `"json"`), `readOnly`, `ariaLabel`,
@@ -149,7 +149,7 @@ once when nothing is unsaved, hold while typing, merge at the autosave.
 
 ### 6. Dependencies
 
-These are added to `apps/web`, MIT-licensed, pinned to exact versions that are at least two
+These are added to `apps/studio`, MIT-licensed, pinned to exact versions that are at least two
 weeks old when the PR opens:
 
 - `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/language`;

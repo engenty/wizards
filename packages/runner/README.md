@@ -5,7 +5,7 @@ Licence: MIT ([LICENSE](LICENSE)). Use it in any app, open or closed, and keep t
 The components that draw a wizard's run: pages with their fields (camera, signature, location,
 voice, files), the working state, reviews, surfaces, results and downloads. They take a
 `RunSource` — the run's view and the commands a person gives — and know no server: the studio
-drives them over a server-sent stream (`apps/web/src/runner/useRun.ts`), the WordPress plugin
+drives them over a server-sent stream (`apps/studio/src/runner/useRun.ts`), the WordPress plugin
 over its own REST routes.
 
 ```ts

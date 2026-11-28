@@ -3,7 +3,7 @@
  * A rule says who (a subject) may read, write or execute what (a resource); each flag is allow,
  * deny or unset. Unset means deny, and a deny wins over every allow from any other rule. The
  * runtime decides in apps/runtime/src/broker/rwx.ts; the studio draws the rows as sentences in
- * Fähigkeiten › Rechte (apps/web/src/studio/capabilities/rights-words.ts).
+ * Fähigkeiten › Rechte (apps/studio/src/studio/capabilities/rights-words.ts).
  */
 
 /**

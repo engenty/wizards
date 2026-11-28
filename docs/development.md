@@ -38,9 +38,9 @@ A pnpm workspace:
 | | |
 |---|---|
 | `apps/runtime/` | the server: API, step runner, databases, models (`src/`), its tests (`test/`) |
-| `apps/web/` | the SPA: studio, public runner, share page (the package `@engenty/wizards-studio`) |
+| `apps/studio/` | the SPA: studio, public runner, share page (the package `@engenty/wizards-studio`) |
 | `apps/runtime/src/cli/` | the `wizards` command of a local install: start, guided setup, status, update |
-| `apps/web/public/install.sh` | the installer, served by every runtime at `/install.sh` |
+| `apps/studio/public/install.sh` | the installer, served by every runtime at `/install.sh` |
 | `bin/` | the entry of the `wizards` command, and the launcher `npx wizards` runs |
 | `scripts/` | `npm-package.mjs` (the npm packages: the runtime, the launcher, `@engenty/wizards` and the MIT libraries) |
 | `packages/shared/` | types and schemas the server and the SPA both use |
@@ -63,7 +63,7 @@ A pnpm workspace:
 | `@engenty/wizards-runtime` | The runtime the installer and the updates install: `apps/runtime`, built by `scripts/npm-package.mjs` beside the launcher |
 | `@engenty/wizards` | What code outside this repo imports, one subpath per use: `/plugin`, `/openui`. Inside the repo the runtime and the studio import it by the same name |
 | `@engenty/decision-model`, `@engenty/search-index`, `@engenty/search-libsql`, `@engenty/tool-harness`, `@engenty/vault`, `@engenty/plugins`, `@engenty/browser`, `@engenty/model-providers`, `@engenty/model-setup` | The MIT libraries in `packages/`, published with each release at its version by `scripts/npm-package.mjs`. Their runtime dependencies stay MIT or as permissive (`pnpm mit-deps:check`) |
-| `@engenty/wizards-*` | The workspace’s other parts, named after the product, never published: `wizards-studio` (`apps/web`), `wizards-docs`, `wizards-shared`, `wizards-runner`, and the examples `wizards-example-run-log` and `wizards-example-openui-chat`. The folders keep their names |
+| `@engenty/wizards-*` | The workspace’s other parts, named after the product, never published: `wizards-studio` (`apps/studio`), `wizards-docs`, `wizards-shared`, `wizards-runner`, and the examples `wizards-example-run-log` and `wizards-example-openui-chat`. The folders keep their names |
 
 A new thing for outside code goes into `packages/wizards/` as a subpath, not into a package of
 its own; the MIT libraries are the exception, since they are MIT, not FSL-1.1-MIT. `@engenty/wizards` is not on npm yet: it stays `private` until it is published.
@@ -274,12 +274,12 @@ groups are in `cliff.toml` ([git-cliff](https://git-cliff.org)), the steps in `s
 | File | What it is |
 |---|---|
 | `CHANGELOG.md` | the changelog to read, one block per release |
-| `apps/web/src/about/changelog.json` | what the app shows, cut down from git-cliff's context (the root `changelog.json`, generated and not tracked) |
-| `apps/web/src/about/oss-credits.json` | the direct dependencies of the workspace with version and license (`pnpm licenses list`), shared ones first, then per app |
-| `apps/web/src/about/product-credits.ts` | written by hand: the product and what it is mainly built with |
+| `apps/studio/src/about/changelog.json` | what the app shows, cut down from git-cliff's context (the root `changelog.json`, generated and not tracked) |
+| `apps/studio/src/about/oss-credits.json` | the direct dependencies of the workspace with version and license (`pnpm licenses list`), shared ones first, then per app |
+| `apps/studio/src/about/product-credits.ts` | written by hand: the product and what it is mainly built with |
 
 None of them is edited by hand except `product-credits.ts`. In the app, the studio's footer shows
-the version and opens the changelog and the open-source credits (`apps/web/src/about/`). The
+the version and opens the changelog and the open-source credits (`apps/studio/src/about/`). The
 credits list what `package.json` files name.
 
 The tag is what ships: it deploys the cloud runtime and the documentation (see
@@ -357,13 +357,13 @@ pnpm package                       # node scripts/npm-package.mjs → dist/npm/*
 pnpm wizards status                # the command from the checkout (node bin/wizards.mjs)
 ```
 
-`scripts/npm-package.mjs` stages `apps/runtime/dist`, `apps/web/dist`, `plugin/` and `bin/` in the
+`scripts/npm-package.mjs` stages `apps/runtime/dist`, `apps/studio/dist`, `plugin/` and `bin/` in the
 checkout's layout and writes the package.json: the runtime's dependencies at the exact versions
 of the root lockfile, the shared package bundled. Dependencies of dependencies are resolved by
 npm at install time. Beside it, it stages the launcher. The release publishes the runtime first,
 then the launcher.
 
-`apps/web/public/install.sh` is the installer (bash 3.2, `shellcheck` clean). It downloads the
+`apps/studio/public/install.sh` is the installer (bash 3.2, `shellcheck` clean). It downloads the
 pinned Node from nodejs.org and checks it against `SHASUMS256.txt`, asks GitHub for the newest
 release, installs that release's tarball with that Node's npm
 (`--ignore-scripts --legacy-peer-deps`), writes the command to
@@ -376,7 +376,7 @@ To try the installer against a checkout, without npm and without touching `~/.en
 ```bash
 pnpm package
 ENGENTY_HOME=/tmp/engenty-try ENGENTY_WIZARDS_PACKAGE=$PWD/dist/npm/engenty-wizards-runtime-<version>.tgz \
-  bash apps/web/public/install.sh --no-link
+  bash apps/studio/public/install.sh --no-link
 ```
 
 How the pieces share one install:
@@ -404,10 +404,10 @@ nothing.
 ## Desktop app
 
 There is none in this repo. The studio is a web app with a manifest
-(`apps/web/public/manifest.webmanifest`); Chrome and Edge install it as an app, and the studio
-offers that in a banner (`apps/web/src/studio/InstallBanner.tsx`). The runtime still serves a
+(`apps/studio/public/manifest.webmanifest`); Chrome and Edge install it as an app, and the studio
+offers that in a banner (`apps/studio/src/studio/InstallBanner.tsx`). The runtime still serves a
 native window as a client: a page in such a window finds `window.engentyDesktop` and opens
-links and the sign-in in the system browser (`apps/web/src/studio/LocalRuntime.tsx`,
+links and the sign-in in the system browser (`apps/studio/src/studio/LocalRuntime.tsx`,
 `SignInPage.tsx`).
 
 ## Accounts people connect
@@ -563,9 +563,9 @@ takes them. These tools need the scope `runs:test`, like test runs: both spend c
 **The flow widget (MCP Apps).** `show_wizard`, `run_wizard` and `start_test_run` carry
 `_meta.ui.resourceUri = ui://engenty-wizards/flow-<hash>.html` (the hash of the build, so hosts drop a cached old widget). Hosts that render MCP Apps (Claude
 Desktop, Cursor, VS Code, Goose, ChatGPT) show the wizard as its diagram, and a run on it: the step
-it stands on, the page as a form, the review, the downloads. The widget is `apps/web/src/mcp-app/`
+it stands on, the page as a form, the review, the downloads. The widget is `apps/studio/src/mcp-app/`
 and draws with the studio's `FlowCanvas`; `vite.mcp-app.config.ts` builds it into one HTML file,
-`apps/web/dist/mcp/flow.html` (part of `pnpm build`), which the runtime serves as the resource
+`apps/studio/dist/mcp/flow.html` (part of `pnpm build`), which the runtime serves as the resource
 (`apps/runtime/src/mcp/flow-app.ts`). The definition reaches the widget in the result's
 `_meta["engenty/flow"]`, not in `structuredContent`, which hosts hand the model. A run shows the
 runner itself, which talks to the runtime with the run's ticket (`?rt=`, `apps/runtime/src/app.ts`;
@@ -629,30 +629,30 @@ reach only servers on the internet: for them a wizard runs on engenty.ai, not on
 | What a wizard keeps per person: lists, files, connected accounts, sign-ins | `packages/shared/src/store.ts`, `apps/runtime/src/store/`, `apps/runtime/src/tools/store.ts` |
 | Mail connectors (Gmail, Outlook, IMAP) in engenty's connector format | `apps/runtime/src/connectors/`, `apps/runtime/src/tools/mail.ts` |
 | engenty's built-in connectors (Google, Microsoft, Slack, GitHub, HubSpot, S3), copied unchanged | `apps/runtime/src/engenty/connections-*`, `apps/runtime/src/connectors/builtin.ts` |
-| Imported connectors: any service from the integrations.sh registry, by its OpenAPI spec or MCP server | `apps/runtime/src/connectors/external.ts`, `apps/runtime/src/tools/connector.ts`, `apps/web/src/studio/Connectors.tsx` |
+| Imported connectors: any service from the integrations.sh registry, by its OpenAPI spec or MCP server | `apps/runtime/src/connectors/external.ts`, `apps/runtime/src/tools/connector.ts`, `apps/studio/src/studio/Connectors.tsx` |
 | Document reading (PDF, scans and photos, Word, Excel, CSV, mails) and invoice fields | `apps/runtime/src/documents/parse.ts` |
 | engenty framework code, copied unchanged (`node scripts/sync-engenty.mjs`) | `apps/runtime/src/engenty/`, `packages/shared/src/engenty/` |
 | Architect (prompt → wizard, self-repairing) | `apps/runtime/src/agents/architect.ts` |
 | Widgets: bundle (code + data → one HTML), `window.wizard` runtime, PNG/PDF/MP4 export | `apps/runtime/src/widgets/` |
 | Workspace files (content-addressed blobs, snapshots per version and run) | `apps/runtime/src/services/files.ts`, `apps/runtime/src/files/blobs.ts` |
 | Shared results, link previews, 7-day retention | `apps/runtime/src/services/shares.ts`, `apps/runtime/src/link-preview.ts` |
-| Marketplace client: search, one entry, stars, what is kept offline | `docs/marketplace-contract.md`, `packages/shared/src/{marketplace,marketplace-search,marketplace-entry}.ts`, `apps/runtime/src/services/marketplace.ts`, `apps/runtime/src/routes/marketplace.ts`, `apps/web/src/studio/Marketplace.tsx` |
+| Marketplace client: search, one entry, stars, what is kept offline | `docs/marketplace-contract.md`, `packages/shared/src/{marketplace,marketplace-search,marketplace-entry}.ts`, `apps/runtime/src/services/marketplace.ts`, `apps/runtime/src/routes/marketplace.ts`, `apps/studio/src/studio/Marketplace.tsx` |
 | Tenants: context, one database each, the control database | `apps/runtime/src/tenants/tenant.ts`, `apps/runtime/src/db/client.ts`, `apps/runtime/src/tenants/control.ts` |
 | Sign-in: the one-time link alone, the Manage-App's tokens when managed; the linked account | `apps/runtime/src/auth/`, `apps/runtime/src/manage.ts` |
 | Model classes: gateway, own keys, local model | `apps/runtime/src/models.ts` |
-| Installed AI clients as models (Claude Code, Codex, Antigravity, Cursor Agent): headless calls, tools over MCP, sign-in in an inline terminal; first-start setup | `packages/model-providers/src/clients/` (Claude Code, Codex, Cursor Agent), `packages/model-providers/src/bridge/` (the tools over MCP), `packages/model-setup/` (the setup: catalog, install, sign-in, terminal, routes), `apps/runtime/src/routes/model-setup.ts`, `apps/runtime/src/harness/`, `apps/runtime/src/mcp/bridge.ts`, `apps/web/src/studio/{SetupPage,Harness,Terminal}.tsx` |
+| Installed AI clients as models (Claude Code, Codex, Antigravity, Cursor Agent): headless calls, tools over MCP, sign-in in an inline terminal; first-start setup | `packages/model-providers/src/clients/` (Claude Code, Codex, Cursor Agent), `packages/model-providers/src/bridge/` (the tools over MCP), `packages/model-setup/` (the setup: catalog, install, sign-in, terminal, routes), `apps/runtime/src/routes/model-setup.ts`, `apps/runtime/src/harness/`, `apps/runtime/src/mcp/bridge.ts`, `apps/studio/src/studio/{SetupPage,Harness,Terminal}.tsx` |
 | Credits: balance, reservation, cost per step; estimate before a run | `apps/runtime/src/credits/credits.ts`, `apps/runtime/src/credits/estimate.ts` |
 | Studio chat on the Claude subscription | `apps/runtime/src/agents/subscription.ts` |
 | A local install's space in the cloud: what is sent on publish (alone), what takes it and runs it (managed), the import API | `docs/manage-contract.md` ("Spaces of a local install"), `apps/runtime/src/services/cloud.ts`, `apps/runtime/src/services/synced-spaces.ts`, `apps/runtime/src/routes/api.ts` |
-| Who may change what: a synced space is read-only, a tenant without `limits.build` builds nothing | `apps/runtime/src/services/access.ts`, `apps/web/src/studio/ReadOnly.tsx` |
+| Who may change what: a synced space is read-only, a tenant without `limits.build` builds nothing | `apps/runtime/src/services/access.ts`, `apps/studio/src/studio/ReadOnly.tsx` |
 | Files in the data folder or a bucket, per tenant | `apps/runtime/src/files/objects.ts` |
-| Studio (editor, diagram, chat, inspector) | `apps/web/src/studio/` |
-| Public runner | `apps/web/src/runner/` |
-| Phone inputs: camera and clips, code scan, location, voice note, signature; wake lock, notify, install | `apps/web/src/runner/{camera,scan,location,voice,signature,device}.*`, `apps/web/public/{sw.js,manifest.webmanifest}` |
+| Studio (editor, diagram, chat, inspector) | `apps/studio/src/studio/` |
+| Public runner | `apps/studio/src/runner/` |
+| Phone inputs: camera and clips, code scan, location, voice note, signature; wake lock, notify, install | `apps/studio/src/runner/{camera,scan,location,voice,signature,device}.*`, `apps/studio/public/{sw.js,manifest.webmanifest}` |
 | Voice notes to text before a step reads them; address of a position (`GEOCODER_URL`) | `apps/runtime/src/media/transcribe.ts`, `apps/runtime/src/engine/prepare.ts`, `apps/runtime/src/geocode.ts` |
 | MCP server for authoring (tools, token/API-key gate) | `apps/runtime/src/mcp/` |
-| Live editor (SSE stream, merge of concurrent edits) | `apps/runtime/src/routes/wizard-stream.ts`, `apps/web/src/studio/live.tsx` |
+| Live editor (SSE stream, merge of concurrent edits) | `apps/runtime/src/routes/wizard-stream.ts`, `apps/studio/src/studio/live.tsx` |
 | Claude Code plugin template | `plugin/`, `apps/runtime/src/plugin.ts` |
 | Share targets: e-mail, cloud folders, Slack, connectors, websites; the jobs that send | `packages/shared/src/sharing.ts`, `apps/runtime/src/sharing/`, `apps/runtime/src/connectors/smtp.ts` |
-| Share sheet (link, targets step by step) and shared result page | `apps/web/src/share/` |
-| Changelog and open-source credits: generated from the commits and the dependencies, shown in the studio's footer | `cliff.toml`, `scripts/release.mjs`, `scripts/git-cliff.mjs`, `scripts/write-about-data.mjs`, `apps/web/src/about/` |
+| Share sheet (link, targets step by step) and shared result page | `apps/studio/src/share/` |
+| Changelog and open-source credits: generated from the commits and the dependencies, shown in the studio's footer | `cliff.toml`, `scripts/release.mjs`, `scripts/git-cliff.mjs`, `scripts/write-about-data.mjs`, `apps/studio/src/about/` |

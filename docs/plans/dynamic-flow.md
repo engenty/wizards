@@ -58,7 +58,7 @@ primitive, so it becomes ten pages and ten `equals` branches.
 5. **Additive only.** Every addition is an optional property, so the definition version stays 1
    (see `definition-versions.md`). Ids stay declared up front, so the validator still checks
    every reference statically.
-6. **One renderer.** The runner (`apps/web/src/runner`) is shared by the public runner, the MCP
+6. **One renderer.** The runner (`apps/studio/src/runner`) is shared by the public runner, the MCP
    App and the mobile app's WebView; conditions are resolved on the server wherever the client
    does not need them live.
 
@@ -238,7 +238,7 @@ between the JSON table a review shows today and a widget.
 - `validateSurface` in shared: unknown component, missing root, dangling child, duplicate id,
   path that nothing in the definition provides. The validator runs it for authored surfaces;
   the runtime runs it on generated ones.
-- Rendering: `apps/web/src/runner/surface.tsx` on the runner's own ui kit. Charts need a small
+- Rendering: `apps/studio/src/runner/surface.tsx` on the runner's own ui kit. Charts need a small
   library or hand-drawn SVG; the web app has none today. Widgets stay for anything beyond the
   catalog.
 
@@ -288,9 +288,9 @@ between the JSON table a review shows today and a widget.
 | `apps/runtime/src/engine/runner.ts` | resolve `when`, `optionsFrom` and decided fields before `waiting_input`; loop counters; decided branches in `nextStepId`'s place |
 | `apps/runtime/src/engine/steps.ts` | decision steps through `decide()`; `each` for agent steps; surface emission and validation |
 | `apps/runtime/src/authoring/guide.ts`, `example.ts` | the new properties and the rule against page copies |
-| `apps/web/src/runner/RunnerView.tsx`, `fields.tsx` | live `when` for same-page conditions, resolved options |
-| `apps/web/src/runner/surface.tsx`, `outputs.tsx` | render surfaces in reviews and results |
-| `apps/web/src/studio/editor/Inspector.tsx`, `FlowDiagram.tsx` | "shown when", "decide" rows; dashed decided edges; loop edges with their `max` |
+| `apps/studio/src/runner/RunnerView.tsx`, `fields.tsx` | live `when` for same-page conditions, resolved options |
+| `apps/studio/src/runner/surface.tsx`, `outputs.tsx` | render surfaces in reviews and results |
+| `apps/studio/src/studio/editor/Inspector.tsx`, `FlowDiagram.tsx` | "shown when", "decide" rows; dashed decided edges; loop edges with their `max` |
 | `docs/content/user-guide/steps.md` | branches, loops, conditional fields, surfaces |
 | `engenty-wizards-manage` `gateway/decide.ts` | `score` questions; the `/v4/ai/systemone` route answers with probabilities as given |
 

@@ -1,4 +1,4 @@
-// From engenty wizards: the theme switch (apps/web/src/studio/ThemeSwitch.tsx) and the language
+// From engenty wizards: the theme switch (apps/studio/src/studio/ThemeSwitch.tsx) and the language
 // switch and legal links of its account pages (engenty-wizards-manage, apps/web/src/brand.tsx and
 // pages/legal.tsx).
 import { Check, ChevronDown, Droplet, Moon, Sun } from "lucide-react";

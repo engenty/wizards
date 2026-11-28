@@ -11,5 +11,5 @@ dist
 plugin/.claude-plugin/types/
 
 # git-cliff's full context, written by pnpm release and read by scripts/write-about-data.mjs;
-# the app's copy apps/web/src/about/changelog.json is tracked
+# the app's copy apps/studio/src/about/changelog.json is tracked
 /changelog.json

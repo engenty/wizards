@@ -210,9 +210,9 @@ field with that id.
 | `apps/runtime/src/services/space-data.ts`, `store/shared-lists.ts` | Emit `record.changed` |
 | `apps/runtime/src/plugins/host.ts`, `packages/plugin-sdk` | `server.records.register(source, { label, columns })`, `server.records.changed(...)`, `server.runs.start` |
 | `apps/runtime/src/mcp/tools.ts`, `agents/architect` | `list_starts`, `set_starts`; the architect's tool and prompt lines |
-| `apps/web/src/studio/editor/ShareDialog.tsx`, `editor/StartsSection.tsx` | The section, the four cards, the sentence, the chips, the switch |
-| `apps/web/src/studio/editor/FlowDiagram.tsx`, `RunsPanel.tsx` | Badge on the first node; "started by" line and filter; "Run again" |
-| `apps/web/src/studio/AppFrame.tsx` | The bell |
+| `apps/studio/src/studio/editor/ShareDialog.tsx`, `editor/StartsSection.tsx` | The section, the four cards, the sentence, the chips, the switch |
+| `apps/studio/src/studio/editor/FlowDiagram.tsx`, `RunsPanel.tsx` | Badge on the first node; "started by" line and filter; "Run again" |
+| `apps/studio/src/studio/AppFrame.tsx` | The bell |
 | `docs/content/user/test-and-share.md`, `steps.md`, `docs/content/dev/plugins/events.md`, `server.md` | "Starts by itself"; `values.start`; `records` hooks |
 | `apps/runtime/test/starts.test.ts` | Schedule arithmetic across DST, a missed schedule after a restart, a row that starts a run once, the loop rule, a webhook body filling a page, the three-failures pause |
 

@@ -8,7 +8,7 @@
 //
 // client.js   one script. React, the router, the query cache, the studio's components and the
 //             plugin SDK are not in it: it takes them from the studio that loads it
-//             (`__WIZARDS_STUDIO__`, apps/web/src/plugins/host.tsx), so both draw with one React.
+//             (`__WIZARDS_STUDIO__`, apps/studio/src/plugins/host.tsx), so both draw with one React.
 // client.css  the Tailwind utilities the plugin's files use, built against the studio's theme
 //             by reference: the studio's names (`bg-paper-2`), none of its variables or resets.
 //             Every rule holds only inside the plugin's own part of the page
@@ -23,7 +23,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
-const web = join(root, "apps", "web");
+const web = join(root, "apps", "studio");
 
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");

@@ -348,6 +348,6 @@ In the install’s `.env`:
 | `packages/wizards/src/plugin/` | The types, with their comments |
 | `apps/runtime/src/plugins/` | Finding, loading, tables, events |
 | `apps/runtime/src/routes/plugins.ts` | The addresses above; `apps/runtime/src/routes/api.ts` the ones for programs |
-| `apps/web/src/plugins/` | The studio’s side |
+| `apps/studio/src/plugins/` | The studio’s side |
 | `scripts/build-plugin.mjs` | The build of a studio half |
 | `apps/runtime/test/plugins.test.ts` | Loading, routes, tools, tables per tenant, reloading |

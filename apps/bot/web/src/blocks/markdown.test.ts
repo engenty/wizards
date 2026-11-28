@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/markdown.test.ts, with documents of its
+// From engenty wizards, apps/studio/src/studio/space/blocks/markdown.test.ts, with documents of its
 // own under fixtures/. The block editor's round trip: every document there is opened the way the
 // block editor opens it and written back.
 // - unchanged: a save without edits gives the same text, byte for byte;

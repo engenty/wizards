@@ -20,7 +20,7 @@ hair length do not regenerate them. The GPU cache is bounded to 24 variants.
 - The engenty repo's manage app: `/styleguide`, section `fluffy`.
 
 Canonical renderer source: `packages/ui-core/src/components/engenty` in the engenty repo.
-Wizards vendors the same files under `apps/web/src/engenty`; copy changes to both.
+Wizards vendors the same files under `apps/studio/src/engenty`; copy changes to both.
 The geometry stability tests live beside the canonical source in the engenty repo.
 
 ## Motion and accessories

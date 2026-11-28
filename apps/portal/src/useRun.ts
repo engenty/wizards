@@ -8,7 +8,7 @@ const STALE_MS = 45_000;
 /**
  * One run, live, as the runner draws it: the run's stream of its whole view and the commands the
  * client gives, through the portal server with the run's ticket. The same as the studio's
- * `useRun` (apps/web/src/runner/useRun.ts) and the OpenUI component's. A run the firm shared is
+ * `useRun` (apps/studio/src/runner/useRun.ts) and the OpenUI component's. A run the firm shared is
  * only read: its ticket allows nothing else, so the runner offers no step back.
  */
 export function useRun(runId: string | null, { readOnly = false } = {}): RunSource {

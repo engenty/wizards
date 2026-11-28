@@ -37,7 +37,7 @@ const hasRuntime = existsSync(join(root, "apps", "runtime", "dist", "cli", "main
 const installerName = windows ? "install.ps1" : "install.sh";
 const installer = [
   join(root, installerName),
-  join(root, "apps", "web", "dist", installerName),
+  join(root, "apps", "studio", "dist", installerName),
 ].find((file) => existsSync(file));
 // uninstall: never installs or hands over first; the install it takes away may no longer run.
 const RUN_HERE = ["help", "validate", "check", "mcp", "uninstall"];

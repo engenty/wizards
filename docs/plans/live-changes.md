@@ -115,7 +115,7 @@ both:
   `AppFrame`, reads them all, as `LiveDataSync` does. There is no central switch over all kinds
   that every feature has to edit.
 - **`createDebouncedInvalidator`**, the same function, for the keys that are fetched again.
-- **`beginOptimisticUpdate`**, the same lifecycle, as `apps/web/src/lib/optimistic.ts`. The live
+- **`beginOptimisticUpdate`**, the same lifecycle, as `apps/studio/src/lib/optimistic.ts`. The live
   patcher uses the same steps (cancel, write, ownership check), so a live patch and a local save
   can't overwrite each other. The studio's current one-off `setQueryData` calls after saves move
   onto it as they are touched.
@@ -137,7 +137,7 @@ the shape would be the same: the server sends a view, not a row.
   building the JSON themselves. The stream and the route can't drift apart, and the test of
   PR 3 shrinks to "every kind has a view".
 - **Query keys from factories.** The studio writes keys inline today (`["space-table", id]` in
-  several files). `apps/web/src/lib/keys.ts` gets one factory per area (`keys.table(id)`,
+  several files). `apps/studio/src/lib/keys.ts` gets one factory per area (`keys.table(id)`,
   `keys.knowledge(projectId)`), as engenty-pro does with `kbArticleKeys`. `useQuery`, the
   invalidations after saves and the live bindings all use them, so a renamed key can't miss a
   place. This moves the keys the feed touches; other keys move when their files are next
@@ -337,7 +337,7 @@ Browsers allow 6 connections per origin there, shared by all tabs. Each tab alre
 draft stream and the plugin events. Three tabs with one more stream each would leave requests
 waiting.
 
-- `apps/web/src/studio/live-feed.ts`:
+- `apps/studio/src/studio/live-feed.ts`:
   - The tab that gets `navigator.locks.request("wz-live:<tenant>", …)` is the leader. It opens
     the EventSource and posts every event on `BroadcastChannel("wz-live:<tenant>")`.
   - The other tabs only listen. When the leader tab closes, its lock passes to the next tab,
@@ -353,7 +353,7 @@ waiting.
 
 Each area's `LiveBinding` (see "Compared with engenty-pro") holds the patchers of its kinds. A
 patcher takes an item and writes it into every cached query that holds it.
-`apps/web/src/studio/live-patch.ts` holds the shared steps: newer-wins, `cancelQueries`, the
+`apps/studio/src/studio/live-patch.ts` holds the shared steps: newer-wins, `cancelQueries`, the
 write and the fallback. A test fails when a `LiveKind` has no binding.
 
 | Kind | Patched in place | Fetched again (computed lists) |

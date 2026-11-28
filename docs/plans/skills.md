@@ -40,7 +40,7 @@ and skills.sh lists thousands of them.
 - `packages/shared/src/skills.ts`: the format, the parser, limits, the official owners.
 - `apps/runtime/src/services/skills.ts`, `skills-registry.ts`, `routes/skills.ts`.
 - `apps/runtime/src/tools/skills.ts`: the prompt block and the two tools.
-- `apps/web/src/studio/project/Skills.tsx`, `SkillEditor.tsx`: Skills, a place of their own in the app bar at `/skills` since 2026-10-30, on by default.
+- `apps/studio/src/studio/project/Skills.tsx`, `SkillEditor.tsx`: Skills, a place of their own in the app bar at `/skills` since 2026-10-30, on by default.
 - Mockups: the canvas “Skills in Sources” (claude.ai/artifact/TyD1PY8yRXWkh5R4rmVaTW).
 
 ## Later

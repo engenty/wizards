@@ -19,7 +19,7 @@ import { ENGENTY_SHADOW, Engenty } from "../src/engenty/engenty";
 import { cssToHex } from "./oklch";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SCRIPT = "apps/web/scripts/engenty-shapes.tsx";
+const SCRIPT = "apps/studio/scripts/engenty-shapes.tsx";
 
 /** `var(--x, oklch(…))` → the fallback, then hex. */
 const color = (value: string) => cssToHex(value.replace(/^var\(--[\w-]+,\s*(.+)\)$/, "$1"));
@@ -54,7 +54,7 @@ const fills = Object.fromEntries(
 );
 
 const shapesModule = (by: string) => `// SPDX-License-Identifier: CC-BY-4.0
-// Written by ${by} from apps/web/src/engenty — do not edit by hand.
+// Written by ${by} from apps/studio/src/engenty — do not edit by hand.
 
 export type EngentyKind = ${ENGENTY_KINDS.map((k) => JSON.stringify(k)).join(" | ")};
 
@@ -97,7 +97,7 @@ const moving = Object.fromEntries(
 writeFileSync(
   join(here, "../../portal/src/engenty-shapes.ts"),
   `// SPDX-License-Identifier: CC-BY-4.0
-// Written by ${SCRIPT} from apps/web/src/engenty — do not edit by hand.
+// Written by ${SCRIPT} from apps/studio/src/engenty — do not edit by hand.
 
 export type EngentyKind = ${ENGENTY_KINDS.map((k) => JSON.stringify(k)).join(" | ")};
 

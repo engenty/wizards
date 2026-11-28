@@ -26,14 +26,14 @@ Building wizards stays in the studio.
 
 | Need | Exists today | Where |
 |---|---|---|
-| Show a wizard on a page | `embed.js`, `data-wizard`, `data-mode="inline" \| "modal"`, `data-label`; the button takes the site's styles | `apps/web/public/embed.js`, [test-and-share.md](../content/user-guide/test-and-share.md#embed-in-a-website) |
+| Show a wizard on a page | `embed.js`, `data-wizard`, `data-mode="inline" \| "modal"`, `data-label`; the button takes the site's styles | `apps/studio/public/embed.js`, [test-and-share.md](../content/user-guide/test-and-share.md#embed-in-a-website) |
 | The chat runner, `data-runner="chat"`, `data-mode="popout"` | On the branch `claude/wizards-vs-bot-ui-1044fe` | [runners-and-voice.md](https://github.com/engenty/engenty-wizards/blob/claude/wizards-vs-bot-ui-1044fe/docs/plans/runners-and-voice.md) § D |
 | What a visitor's browser calls | `GET /api/public/wizards/:token`, `POST …/runs` (Turnstile, 6 runs an hour per visitor, 50 a day per link), `/api/runs/:id/*` | `apps/runtime/src/routes/runs.ts` |
 | A key for a client | `wz_…` API keys: a local install's under Settings → Einbinden, an account's in the Manage-App. Taken as `x-api-key` or a bearer on `/api/v1` and `/api/mcp` | `apps/runtime/src/mcp/auth.ts`, [manage-contract.md](../manage-contract.md#tokens) |
 | List the wizards with a key | `GET /api/v1/spaces` → spaces with `wizards: [{ id, title, publishedVersion, shareUrl, shareEnabled }]` | `apps/runtime/src/routes/api.ts` |
 | A plugin's routes | `server.registerHttpRoute` below `/api/studio/plugins/<id>` (session only) | [routes.md](../content/dev/plugins/routes.md) |
 | Leads, bookings | `contacts` lists people with `q`, `type`, `role`, `wizard`, pages of 50; `appointments` keeps bookings per person | `engenty-wizards-manage/plugins/{contacts,appointments}` |
-| Where the plugin shows up in the studio | Settings → Einbinden lists the AI apps and, under "Teilen", the link and the website tag | `apps/web/src/studio/Integrate.tsx` |
+| Where the plugin shows up in the studio | Settings → Einbinden lists the AI apps and, under "Teilen", the link and the website tag | `apps/studio/src/studio/Integrate.tsx` |
 
 ## The plugin
 
@@ -203,7 +203,7 @@ engenty-wizards-wordpress/
 | 1 | `GET /api/v1/me` with a key or token: `{ user: { id, name }, tenant: { id, name, plan }, runtime: { url, kind }, plugins: string[], scopes }` | `routes/api.ts` (`caller`, `inTenantAs`), `manage.ts` for plan, `plugins/registry.ts` `pluginIdsOf` | `principalOf`, `tenantStatus` |
 | 2 | `GET /api/v1/wizards` (`wizards:read`): the tenant's published wizards with `token`, `code`, `title`, `description`, `avatar`, `publishedVersion`, `shareUrl`, `shareEnabled`, `dailyRunLimit`, `plugins` (tool names `<plugin>.<tool>` in the definition, as the marketplace reads them), `runners: ["steps"]` until the branch merges; `unavailableReason` from `wizardUnavailable` | `routes/api.ts`, a `listPublishedWizards(tenant)` in `services/wizards.ts` | what `GET /spaces` and `GET /api/public/wizards/:token` build |
 | 3 | Scope `runs:read` in `mcp/scopes.ts`; `GET /api/v1/runs?wizard=&status=&q=&page=&days=` paged by 50 and `GET /api/v1/runs/:id` → `runReport` plus the answers and the outputs' signed links | `mcp/scopes.ts`, `routes/api.ts`, `services/runs.ts` (`listResults`, `runReport` lifted off the owner's user id onto the tenant) | the studio's `GET /projects/:id/results` |
-| 4 | `run.origin`: `POST /api/public/wizards/:token/runs` takes `origin` (a URL, ≤ 2 KB) beside `embedded`; `embed.js` passes `data-page` or `location.href` of the parent through the frame's query (`?embed=…&page=…`) and the runner sends it; the results page and `/api/v1/runs` show it | `db/schema.ts` + migration, `routes/runs.ts`, `apps/web/public/embed.js`, `runner/useRun.ts`, `studio/project` results | `visitorId`, `embedded` |
+| 4 | `run.origin`: `POST /api/public/wizards/:token/runs` takes `origin` (a URL, ≤ 2 KB) beside `embedded`; `embed.js` passes `data-page` or `location.href` of the parent through the frame's query (`?embed=…&page=…`) and the runner sends it; the results page and `/api/v1/runs` show it | `db/schema.ts` + migration, `routes/runs.ts`, `apps/studio/public/embed.js`, `runner/useRun.ts`, `studio/project` results | `visitorId`, `embedded` |
 | 5 | `data-mode="bubble"` in `embed.js`: a round launcher bottom right with an optional `data-text`, opens the modal; with `data-runner="chat"` the chat popout once the branch is in. The share dialog's "Website" offers it as the third mode | `embed.js`, `studio/editor/ShareDialog.tsx`, `lib/i18n.ts`, `docs/content/user-guide/test-and-share.md` | the modal's dialog and styles |
 | 6 | `/api/v1/plugins/:id/*` with a key (`wizards:read`): the plugin's `registerHttpRoute`s, the key's user as `request.user`, `role === "admin"` routes need owner or admin; `403 { code: "plugin" }` when the tenant lacks it | `routes/api.ts` mounts `dispatch` of `routes/plugins.ts` with a `Principal` from the key | `dispatch` as it is, given the principal instead of the session user |
 | 7 | Einbinden: "WordPress" under "Teilen": on a local install the key is made in place (`listLocalKeys`, `createLocalKey`), on an account a link to the Manage-App's key page; the plugin's download link and the three steps | `studio/Integrate.tsx`, `lib/i18n.ts` | the API-key rows the page has |
@@ -319,8 +319,8 @@ Admin, Website, Studio): https://claude.ai/artifact/M7vrhceNS6hRZdXg4yt5Uy
 | The same over the API | `POST /api/v1/wizards/import` takes `{ definition, files: [{ path, data, mime }], publish }` | `apps/runtime/src/routes/api.ts` |
 | The gallery's entries | An entry is built from a definition and its files; starters are kept offline; `plan=free\|pro` facet, `pluginStarter` | [marketplace-contract.md](../marketplace-contract.md), `packages/shared/src/marketplace-entry.ts` |
 | What a wizard needs | `stepClasses`, `unavoidableSteps`, `unavoidableFrom`, `optionalCapabilities`, `closedChoices`, `openValue` — for model classes, on the runtime | `apps/runtime/src/engine/requirements.ts` |
-| A view the runner draws | `RunView`; `RunnerBody` reads it through `useRun` (SSE) and sends commands | `packages/shared/src/run.ts`, `apps/web/src/runner/RunnerView.tsx`, `useRun.ts` |
-| Pure logic | Next rules and loops, decided fields, `isDecisionStep`; templates `{{field}}`, `{{steps.id}}`, `{{brand.name}}`; `decide()` with the LLM as fallback; the surface catalog and its renderer; the fields with camera, signature, location | `packages/shared/src/definition.ts`, `apps/runtime/src/engine/template.ts`, `engine/decide.ts`, `packages/shared/src/surface.ts`, `apps/web/src/runner/{surface,fields}.tsx` |
+| A view the runner draws | `RunView`; `RunnerBody` reads it through `useRun` (SSE) and sends commands | `packages/shared/src/run.ts`, `apps/studio/src/runner/RunnerView.tsx`, `useRun.ts` |
+| Pure logic | Next rules and loops, decided fields, `isDecisionStep`; templates `{{field}}`, `{{steps.id}}`, `{{brand.name}}`; `decide()` with the LLM as fallback; the surface catalog and its renderer; the fields with camera, signature, location | `packages/shared/src/definition.ts`, `apps/runtime/src/engine/template.ts`, `engine/decide.ts`, `packages/shared/src/surface.ts`, `apps/studio/src/runner/{surface,fields}.tsx` |
 | The system prompt of a thinking step | `GROUND_RULES`, today, `brandBlock`, `knowledgeBlock`, the format hint; the person's answers as text | `apps/runtime/src/engine/steps.ts`, `engine/input.ts` |
 | The site's own brand | Name, tagline, logo, colours, e-mail, phone, address, pages — read inside WordPress | `includes/class-site-reader.php` in the plugin |
 | WordPress 7.0 | `wp_ai_client_prompt()`: system instruction, JSON answers, images, function calling through Abilities; no streaming before 7.1 | [WP_AI_Client_Prompt_Builder](https://developer.wordpress.org/reference/classes/wp_ai_client_prompt_builder/), [7.1 preview](https://make.wordpress.org/ai/2026/06/19/whats-coming-to-the-ai-client-in-wp-7-1/) |
@@ -436,7 +436,7 @@ its output, the shown fields or the chosen target. One request, one model call.
 | # | Change | Files |
 |---|---|---|
 | 1 | `needs(step)`, `standaloneFit(def)` in shared; `unavoidableSteps`/`unavoidableFrom` lifted there; `closedChoices` takes the lacking set | `packages/shared/src/definition.ts` or a new `fit.ts`, `apps/runtime/src/engine/requirements.ts` |
-| 2 | `@engenty/wizards-runner` (MIT): the runner's field, output, surface and view components and `RunnerBody` with a run source (`useRun` here, `useLocalRun` in the plugin); the studio uses the package | `packages/runner`, `apps/web/src/runner` |
+| 2 | `@engenty/wizards-runner` (MIT): the runner's field, output, surface and view components and `RunnerBody` with a run source (`useRun` here, `useLocalRun` in the plugin); the studio uses the package | `packages/runner`, `apps/studio/src/runner` |
 | 3 | `GET /api/v1/wizards/:id/package` (`wizards:read`): the `.wizard` of the published version | `routes/api.ts`, `services/package.ts` (`exportWizard` on a published version) |
 | 4 | Share dialog and Einbinden → WordPress: the fit line and "Paket herunterladen" | `studio/editor/ShareDialog.tsx`, `studio/Integrate.tsx`, `lib/i18n.ts` |
 | 5 | `pnpm templates:export`: every template as a `.wizard` with its fit, into `dist/templates/`; CI attaches them to the release so the plugin's release workflow can take the `full` ones | `scripts/`, `.github/workflows/` |
@@ -521,7 +521,7 @@ the apps (`lib/i18n.ts` in the studio, the admin app's strings in the plugin), k
 zip of the published version as `exportWizard` makes it (`PACKAGE_MIME`), 404 while the wizard
 is a draft only, `403 { code: "insufficient_scope" }` otherwise as the other v1 routes.
 
-**The runner package** (`packages/runner`, MIT): what `apps/web/src/runner` holds minus the
+**The runner package** (`packages/runner`, MIT): what `apps/studio/src/runner` holds minus the
 network — `RunnerBody` takes a `RunSource`:
 
 ```ts
@@ -535,7 +535,7 @@ export interface RunSource {
 }
 ```
 
-`useRun` (SSE, in `apps/web`) and `useLocalRun` (in the plugin) both make one. The package also
+`useRun` (SSE, in `apps/studio`) and `useLocalRun` (in the plugin) both make one. The package also
 exports the field inputs, `OutputView`, `DownloadButtons` (given a `download(format)` function),
 the surface renderer and the brand header; the studio imports them from the package afterwards,
 so there is one copy.
@@ -628,7 +628,7 @@ engenty-wizards-wordpress/
 
 Runtime (open repository): `packages/shared/src/fit.ts` with tests
 (`test/fit.test.ts`, every need once, `less` with a closed choice, `no` on an unavoidable step);
-`packages/runner` (extraction, the studio switched over, `apps/web` tests green);
+`packages/runner` (extraction, the studio switched over, `apps/studio` tests green);
 `routes/api.ts` the package route (`test/api.test.ts`); `ShareDialog.tsx` the WordPress tab;
 `Integrate.tsx` the fit line; `lib/i18n.ts` the need texts in de and en;
 `docs/content/user-guide/wordpress.md` the section "Ohne Konto"; `docs/manage-contract.md` the route.
@@ -659,7 +659,7 @@ Built on 2026-10-09 (steps 1 to 6 of the order above; steps 7 and 8 below, the s
 
 | Repository | What |
 |---|---|
-| `engenty-wizards` (this branch) | `packages/shared/src/fit.ts`: `needs`, `standaloneFit`, `standaloneEntry` (the gallery's fields), `unavoidableSteps`/`unavoidableFrom` and `closedChoicesFor` lifted out of `requirements.ts`; tests in `apps/runtime/test/fit.test.ts`. `packages/runner` (MIT): the runner's components, the UI primitives, the runner's texts and an env the host configures (`configureRunner`), `RunnerBody` on a `RunSource`; the studio uses the package (one copy), `useRun` stays in `apps/web`; `vite build` writes ES modules with React external and a `runner.css` scoped to `.engenty-runner` for hosts without Tailwind; `@engenty/wizards-runner/check` reads a `.wizard` and runs the check. `GET /api/v1/wizards/:id/package` (the published version), `standalone` on every wizard of `GET /api/v1/wizards`, `?published=1` on the studio's export. The share dialog's WordPress section with the gallery's "Braucht" list and the package download; Einbinden's "Ohne Konto". `pnpm templates:export` writes every marketplace template as a `.wizard` with its fit; the release attaches `templates.tgz` and `runner.tgz` |
+| `engenty-wizards` (this branch) | `packages/shared/src/fit.ts`: `needs`, `standaloneFit`, `standaloneEntry` (the gallery's fields), `unavoidableSteps`/`unavoidableFrom` and `closedChoicesFor` lifted out of `requirements.ts`; tests in `apps/runtime/test/fit.test.ts`. `packages/runner` (MIT): the runner's components, the UI primitives, the runner's texts and an env the host configures (`configureRunner`), `RunnerBody` on a `RunSource`; the studio uses the package (one copy), `useRun` stays in `apps/studio`; `vite build` writes ES modules with React external and a `runner.css` scoped to `.engenty-runner` for hosts without Tailwind; `@engenty/wizards-runner/check` reads a `.wizard` and runs the check. `GET /api/v1/wizards/:id/package` (the published version), `standalone` on every wizard of `GET /api/v1/wizards`, `?published=1` on the studio's export. The share dialog's WordPress section with the gallery's "Braucht" list and the package download; Einbinden's "Ohne Konto". `pnpm templates:export` writes every marketplace template as a `.wizard` with its fit; the release attaches `templates.tgz` and `runner.tgz` |
 | `engenty-wizards-wordpress` v0.2.0 | `class-packages` (tables, the shipped set from `wizards/`, imports, the definition without prompts), `class-runs` (the public routes, state, limits, `followRules` and `readPageInput` ported), `class-think` (the one call through the AI Client, templates, the system prompt, JSON schemas, decisions, decided fields and surfaces, documents and dashboards as HTML, the wizard's text files inline since there are no tools), `class-downloads`; `src/runner` mounts the vendored package with `useLocalRun` on every standalone tag (inline, modal, bubble); the admin's Start (the choice, the local setup), the gallery with the entry dialog, Import with the check in the browser, the studio's wizard grid, Ergebnisse with local runs, Einstellungen with the provider line and the limits; `bin/sync-runner.sh`, `vendor-runner/`, `wizards/` (10 templates: 1 as is, 9 with less), the smoke test's standalone run with `bin/fake-provider.php` |
 
 What changed against the plan above:

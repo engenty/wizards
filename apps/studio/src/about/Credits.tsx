@@ -18,7 +18,7 @@ interface OssCreditGroup {
   packages: OssCredit[];
 }
 
-/** apps/web/src/about/oss-credits.json, written by `pnpm about:data`. */
+/** apps/studio/src/about/oss-credits.json, written by `pnpm about:data`. */
 interface OssCreditsData {
   shared: OssCredit[];
   groups: OssCreditGroup[];
