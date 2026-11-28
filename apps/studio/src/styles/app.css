@@ -1,3 +1,5 @@
+/* React Flow's styles sit in the layer xyflow: above Tailwind's preflight, below its utilities. */
+@layer theme, base, xyflow, components, utilities;
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap");
 @import "@xyflow/react/dist/base.css";
 @import "tailwindcss";
@@ -379,7 +381,15 @@ a,
   border-radius: calc(var(--radius) * 0.5);
 }
 
-/* React Flow, quieted to the canvas. */
+/* React Flow, quieted to the canvas: the page shows through it. It follows the studio's theme, not
+   the system's: its colours are light-dark() values, so a light studio on a dark system would
+   draw a dark canvas. */
+.react-flow {
+  --xy-background-color: transparent;
+}
+html:not(.dark) .react-flow {
+  color-scheme: light;
+}
 .react-flow__attribution {
   display: none;
 }
