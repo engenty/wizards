@@ -4,6 +4,8 @@ description: A form step and its fields, the field kinds, and fields that show o
 version: 0.7.10
 ---
 
+> **In a step file.** A form is an ask: `const answers = await ask({ type: "form", fields: [ … ] })` gives the values by field id. The file’s `input` takes the same fields for the run’s first page. The keys below are the ask’s. In the JSON examples, `id`, `title` and `next` are those of a step in version 0.2.0: in a step file the step is the file, and its way is what it returns. Texts such as `{{topic}}` are built in code there, from `run.input` and `run.steps`.
+
 A `form` step asks the person: every field is something they give. It holds at least one field,
 and a good form has at most five. `components` stand between the fields as context.
 `cta` is the button’s label.
@@ -153,8 +155,45 @@ the person types, or anything known before the form:
   "when": { "field": "customerType", "op": "eq", "value": "Business" } }
 ```
 
-A hidden field is not asked and not kept. Its template is empty. Conditions are described on
-[Branches and loops](./branches.md#conditions).
+A hidden field is not asked and not kept.
+
+### Conditions
+
+```json
+{ "field": "budget", "op": "gt", "value": 1000 }
+```
+
+`field` is the id of another field of the same form, or of a value known before the form.
+
+| `op` | Holds when the value |
+|---|---|
+| `eq`, `ne` | Is, or is not, `value` |
+| `gt`, `gte` | Is greater than a number, or at least that number |
+| `lt`, `lte` | Is less than a number, or at most that number |
+| `in`, `notIn` | Is one of a list of values, or none of them |
+| `contains` | Holds `value`: a multiselect, a list output or a text |
+| `exists`, `notExists` | Is filled in, or is empty. These take no `value` |
+| `truthy`, `falsy` | Is true, a number other than 0, or a text or list that is not empty; or is none of these. These take no `value` |
+
+#### Several conditions
+
+A list of conditions holds when every one holds, and so does `{ "and": [ … ] }`.
+`{ "or": [ … ] }` holds when one of its parts holds, and `{ "not": … }` holds when its condition
+does not:
+
+```json
+"when": [
+  { "field": "country", "op": "eq", "value": "AT" },
+  { "or": [
+    { "field": "budget", "op": "gte", "value": 5000 },
+    { "and": [{ "field": "urgent", "op": "truthy" }, { "not": { "field": "phone", "op": "notExists" } }] }
+  ] }
+]
+```
+
+A part of `or` or `and` is a condition, a `not`, a list that holds when all of it holds, or an
+`or` or `and` of conditions. Nothing nests deeper than that. The studio edits a plain list of
+conditions and shows the others as text.
 
 Where no rule on one field can say it, a decision picks the fields as the run reaches the page:
 

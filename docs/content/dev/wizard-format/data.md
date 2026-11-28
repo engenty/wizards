@@ -4,6 +4,8 @@ description: A SQL database the runtime keeps for each person who runs a wizard,
 version: 0.18.0
 ---
 
+> **Version 0.2.0.** A wizard’s own database is part of version 0.2.0 only: the file of version 0.3.0 has no place for `data` yet. A wizard of version 0.3.0 keeps what it needs between runs in [lists](./lists-and-connections.md#lists).
+
 A wizard can keep a database of its own: SQLite tables it reads and writes in every run. The
 runtime keeps the database. The wizard brings only the SQL that makes it.
 

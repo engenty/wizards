@@ -1,13 +1,13 @@
 ---
 title: Lists and connections
-description: Tables a wizard keeps between runs, and accounts the person connects.
-version: 0.18.0
+description: Tables a wizard keeps between runs, the accounts it uses, and what a step reads from its host.
+version: 0.22.1
 ---
 
 ## Lists
 
-A list is a table the wizard keeps between runs, one for each person who runs it. A wizard has up
-to 12.
+A list is a table the wizard keeps between runs, one for each person who runs it. The file
+declares it:
 
 ```json
 "lists": [{
@@ -25,58 +25,62 @@ to 12.
 | `columns` | `id`, `name` (what people read), `type` and `format` |
 | `key` | The column that identifies a row. Saving a row with a known key updates it |
 | `shared` | One list for every run, such as leads or sign-ups |
-| `check` | The person goes through the rows one by one in a review |
 
 Column types are `text`, `number` (`integer`, `decimal`, `percent` or `currency`), `date`
 (`date` or `datetime`), `select` (with `options`) and `boolean`.
 
-Agent steps read and write lists with their own tools. Templates read a list as
-`{{lists.<id>}}`, conditions as `lists.<id>.count`. A `list` field shows it on a page, a review
-shows it with `lists.<id>` in `show`.
+A step reads and writes a list with an ask of `type: "list"`, answered without a model:
+
+```ts
+const known = await ask({ type: "list", list: "contacts", query: { email: run.input.email } });
+if (!known.length) await ask({ type: "list", list: "contacts", row: { name: run.input.name, email: run.input.email, since: run.today } });
+```
+
+- `query` gives the rows whose columns equal it; without one, every row.
+- `row` writes one row. A row with a key the list already holds updates it.
+- An ask for a list the file does not declare fails. Each answer is a row of the run, so a step
+  that runs again reads the same rows.
+- In the texts of an ask, `{{lists.<id>}}` is the list as the host fills it in.
 
 A `shared` list is never shown to the person running the wizard, who would see what others gave.
-It shows in the studio under Space → Data.
-
-A list holds one table. For several tables, counts over time or what earlier runs have seen, a
-wizard keeps [a database of its own](./data.md).
-
-`check` has `file`, a text column holding the path of a kept file, which shows beside the row. It
-has `status`, a select column whose options are the answers. Its first option means “not looked
-at yet”.
+It shows in the studio under Space → Data. A result’s `downloads` can name a list in `from`.
 
 ## Connections
 
-A connection is an account the person connects during a run. It is kept for their next run. A
-wizard has up to 12.
+A connection is an account the wizard works in. The file names each by its kind, with the actions
+the wizard uses and, for each, whether it runs at once or asks the user first:
 
 ```json
-"connections": [
-  { "id": "inbox", "kind": "mail", "title": "Your mailbox" },
-  { "id": "crm", "connector": "hubspot", "actions": ["search_contacts", "create_note"],
-    "policy": { "create_note": "ask" } }
-]
+"connections": {
+  "mail": { "search_threads": "allow", "read_thread": "allow" },
+  "hubspot": { "search_contacts": "allow", "create_note": "ask" }
+}
 ```
 
-| Key | What it does |
+- The name is a built-in kind of account, such as `mail` (any mailbox, over Gmail, Outlook or
+  IMAP), or the id of a connector the space has: built in, or imported into it.
+- `allow` runs the action. `ask` asks the user first, as a row of its own: nothing is done before
+  the answer, and a no fails the action. An action the file does not list fails.
+- The file names kinds, never accounts. Whose account stands behind a connection is decided where
+  the wizard runs: the person connects theirs, and it is kept for their next run.
+
+A step uses an action in one of two ways:
+
+| Ask | What happens |
 |---|---|
-| `kind` | `mail`: any mailbox, over Gmail, Outlook or IMAP. Steps only read it |
-| `connector` | Instead of `kind`: a built-in connector or one imported into the space |
-| `spaceConnection` | Instead of both: a connection of the space, by its id. The space’s admins set it up and chose how it signs in, who may use it and what each kind of action may do; the wizard holds no account of its own then, and `policy` has no say. Where it signs in as the space, AI steps read and fixed steps write (below) |
-| `actions` | The connector’s actions steps may use. By default those that only read |
-| `policy` | Per action: `allow` runs it, `ask` asks the person first. By default reading is allowed, and writing and sending ask. Deleting always asks |
+| `{ type: "tool", call: "hubspot.create_note", input }` | The one action, with no model |
+| `{ type: "agent", tools: ["mail.search_threads", "mail.read_thread"], … }` | A model may call these actions in its turn |
 
-A page field of kind `connection` asks the person to connect. The agent step lists the connection
-in `connections` and gets its actions as tools.
+An agent is not handed an action the file sets to `ask`: its own turn cannot ask the user yet. Put
+such an action in a `tool` ask of its own, after a review.
 
-### Reading and writing as the space
+## What the host keeps
 
-A connection of the space that signs in as the space is the space’s account, not the person’s.
-An AI step that lists it gets its read actions only, whatever `actions` says; a write it tries is
-refused and logged. A write goes in a [tool step](./agent-steps.md#tool-steps): its `call` names the connection,
-the action and the input, with fields from the run’s values. The step runs as the wizard, so the person running is not asked,
-and the connection’s rules decide. The validator refuses a wizard whose AI step lists a write
-action on such a connection.
+Two more asks read what the host keeps, without a model:
 
-Where each person signs in to the connection, and on the wizard’s own connections, an AI step may
-write and the person is asked first, as before. A fixed step on the person’s own connection asks
-them too.
+| Ask | Answer |
+|---|---|
+| `{ type: "brand" }` | The space’s brand: name, about, tagline, colours, fonts, facts |
+| `{ type: "file", path: "prices.json" }` | A file of the wizard’s own workspace, as text; a `.json` file as its data |
+
+In the texts of an ask, `{{brand.…}}` and `{{facts.…}}` read the same brand.

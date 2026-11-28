@@ -1,59 +1,38 @@
 ---
 title: Runs that last days
-description: Wait steps and signals, who answers a page or review, timeouts and approvals, durable AI steps, onFail and a run's label.
-version: 0.18.0
+description: Waits and signals, who answers a form or review, timeouts and approvals, and what a step does when an ask fails.
+version: 0.22.1
 ---
 
-A run can wait for hours or days. Nothing runs meanwhile, it spends no credits, and it survives a
-restart of every process. The keys on this page are all optional, so the format stays at version 1.
+A run can wait for hours or days. While an ask waits, nothing runs and nothing is kept in memory:
+the run is its cursor and its rows. It spends no credits meanwhile and survives a restart of every
+process. When the answer comes, the step runs again from its top and goes on.
 
-They come with the switch `durableRuns`, which is off by default. With it off, a wizard with a
-`wait` step doesn’t start. On your computer you switch it on with a line in
-`~/.engenty/wizards/.features`:
+## A wait
 
-```bash
-durableRuns=on
-```
-
-## A wait step
-
-```json
-{
-  "id": "reply", "type": "wait", "title": "Wait for the reply",
-  "signal": { "name": "mail.received", "key": "thread:{{steps.send.thread_id}}", "timeout": "3d" },
-  "next": [{ "when": { "field": "steps.reply.timedOut", "op": "eq", "value": true }, "goto": "remind" }]
+```ts
+export default async function (run, ask) {
+  const reply = await ask({ type: "wait", signal: "mail.received", key: `thread:${run.steps.send.thread}`, timeout: "3d" });
+  return { value: reply, to: reply.came ? "read" : "remind" };
 }
 ```
 
-A `wait` has exactly one of these:
-
-| Key | Waits |
+| Key | What it does |
 |---|---|
-| `for` | This long from the moment the run gets here: `"90m"`, `"6h"`, `"2d"` |
-| `until` | Until a date: an ISO date or a [template](./templates.md) such as `"{{deadline}}"`. A date gone by waits for nothing. Text that is no date fails the step, see [When a step fails](#when-a-step-fails) |
-| `signal` | Until something arrives from outside. See [Signals](#signals) |
+| `timeout` | How long to wait: `"90m"`, `"6h"`, `"2d"`. Alone, the ask is a pause of that length |
+| `signal` | The name of a signal from outside that ends the wait, such as `"invoice.paid"`. See [Signals](#signals) |
+| `key` | Which signal of that name is for this run, such as the customer’s e-mail. Keys compare without case |
+| `fields` | What a signal’s data must hold. A signal without them ends nothing, and only these fields reach the run |
 
-What a wait hands on, for `next` rules and templates:
-
-| After | Output |
-|---|---|
-| `for`, `until` | `steps.<id>.waited` |
-| `signal` | `steps.<id>.came`, `steps.<id>.timedOut`, `steps.<id>.data.<field>` |
-
-A signal’s data stays under `data`, so a sender can’t set `came` or `timedOut`.
+The answer is `{ came: true, data, signal }` when a signal ended the wait, with its data under
+`data`, so a sender can’t set `came` or `timedOut`. It is `{ timedOut: true }` when the time ran
+out first.
 
 ## Signals
 
-`signal` has these keys:
-
-| Key | What it does |
-|---|---|
-| `name` | What the signal is called, such as `"invoice.paid"` |
-| `key` | Which signal is for this run, a template such as `"{{email}}"`. Keys compare without case |
-| `timeout` | Give up after this long. Then `steps.<id>.timedOut` is true and the run goes on |
-| `fields` | What its data must hold. A signal without them ends nothing, and only these fields reach the run |
-
 A signal is written first and matched after, so the sender has its answer before any step runs.
+A wait is written where senders look before the run looks for a signal, so a signal that came
+first is not missed. No signal answers two waits of one run.
 
 - A signal that came after the run began and before it got to the wait counts, for 30 days.
 - One signal reaches every run that waits for it. Each run takes a signal once.
@@ -111,55 +90,37 @@ The signature has no timestamp, so a recorded call can be sent again. Send a `de
 harmless. Plugins send with [`server.signals.send`](../plugins/server.md#signals), AI apps with the
 MCP tool `send_signal`, and the studio’s runs panel has **Send test event**.
 
-## A person’s step
+## Who answers
 
-Pages and reviews take these keys:
+A form or a review is answered by the person who runs the wizard, the role `user`. `role` names
+someone else:
 
-| Key | What it does |
+| `role` | Who answers |
 |---|---|
-| `who` | Who answers: `person` (the default), `owner` or `team` |
-| `timeout` | Go on without an answer after this long, at most 31 days. `steps.<id>.timedOut` is true |
-| `remind` | Remind whoever is asked after this long, once, at most 31 days and shorter than `timeout` |
+| `user` (the default) | The run’s person: its member, its visitor, whoever holds its link |
+| `operator` | Someone of the team that runs the wizard |
+| A role of `requires.roles` | Someone in that part, such as `"legal": "Legal"` |
 
-With no rule on `timedOut`, the next step follows and the page’s fields stay empty.
-
-| `who` | Who may answer |
-|---|---|
-| `person`, `owner` | The run’s person: its member, its visitor, whoever holds its link. A start’s run belongs to the start’s owner |
-| `team` | The people named in the share dialog under **Answered by**, or the admins if it says so. Never a visitor, a link or a client |
-| any | The organization’s admins and the one person of a computer. On a test run, any member |
-
-`who` names a role, never a person, so a `.wizard` file carries no names. In the cloud, a wizard with a
-`team` step can’t be published until **Answered by** names someone or says “Admins”. The first answer
-counts, and a later one is refused with who answered.
+A role names a part, never a person, so a `.wizard` file carries no names. Who stands behind
+`operator` and the other roles is decided where the wizard runs, not in the file. An ask that names
+a role the file does not list fails.
+`timeout` on a person’s ask goes on without an answer after that long: the answer is
+`{ timedOut: true }`, and the step decides where the run goes.
 
 ### Approvals
 
-A review with `approve` asks to approve or decline instead of “Looks good”:
+A review with `approve: true` asks to approve or decline instead of “Looks good”. It answers
+`{ approved, note }`, and the step picks its way from it:
 
-```json
-{
-  "id": "approveOffer", "type": "review", "title": "Approve the offer",
-  "show": ["offer"], "who": "team", "approve": true, "timeout": "2d",
-  "next": [{ "when": { "field": "steps.approveOffer.approved", "op": "eq", "value": false }, "goto": "rewrite" }]
+```ts
+export default async function (run, ask) {
+  const review = await ask({ type: "review", role: "legal", show: ["offer"], approve: true, timeout: "2d" });
+  if (review.timedOut) return { value: review, to: "chase" };
+  return { value: review, to: review.approved ? "accept" : "offer" };
 }
 ```
 
-It hands on `steps.<id>.approved` and `steps.<id>.note`, and it needs a rule on `approved`, or a
-decline would go on like an approval. A timeout hands on `approved: false` with `timedOut: true`. A
-start’s `passReviews` never approves.
-
-## AI steps that go on
-
-An [AI step](./agent-steps.md) with `"durable": true` keeps its conversation:
-
-- After a crash or a deploy it goes on at the call it was at.
-- It gets the tool `ask_person`. It stops and asks with nothing running, for days if it must.
-
-It needs a model an API serves. `browser` and `sandbox` can’t be used, because what they have open
-is gone after an interruption. It does nothing on a step with `foreach`.
-
-### What happens once
+## What happens once
 
 What a step does through a connection, or with `http_request` other than GET, happens once. It is
 written down before it runs. When a run comes back and can’t know whether it happened, it isn’t
@@ -167,31 +128,21 @@ repeated: an AI step is told so, and a person can check. Nothing can say this of
 `run_command`, a plugin’s tools, a GET, or a connector called inside `execute_typescript`, so keep
 those safe to repeat.
 
-## When a step fails
+## When an ask fails
 
-| What went wrong | What the run does |
-|---|---|
-| Short trouble at a provider: a 429, a 5xx, a timeout, the network | Waits and tries again after 1, 5 and 30 minutes, or what `Retry-After` says, up to 6 hours |
-| Out of credits | Waits, and goes on within minutes of a top-up. After 30 days it fails |
-| A sign-in ran out | Waits until someone signs in |
-| Anything else | Tries again after 10 seconds, as often as the step’s `retries` says. Then goes to `onFail`, or fails |
-| The step already acted outside | Goes to `onFail`, or fails |
+An ask that fails throws in the step: a model that does not answer, an action the account refuses,
+an ask outside what the file allows. A step that catches it can take another way:
 
-`retries`, 0 to 5, is on every step that runs without a person. Default 0. `onFail` names the step
-the run goes to when this one fails for good, at most three times. A
-`wait` fails this way too, when its `until` is no date or its signal’s `key` comes out empty. A
-person can still try a failed run again, which starts the step anew.
-
-These rules live in one function, `transition()`, which the runtime and a test follow alike. See
-[Where a run goes](../architecture.md#where-a-run-goes).
-
-An automatic step has a time limit of 8 hours, 12 for motion graphics. Past it, the step fails.
-
-## A run’s label
-
-`label` on the wizard tells its runs apart in the runs panel. It is a template of answers, filled as
-they arrive:
-
-```json
-"label": "{{customer}} · {{offer}}"
+```ts
+export default async function (run, ask) {
+  try {
+    const note = await ask({ type: "tool", call: "hubspot.create_note", input: { text: run.steps.summary.text } });
+    return { value: note, to: "done" };
+  } catch {
+    return { value: null, to: "handOver" };
+  }
+}
 ```
+
+A step that does not catch it fails the run. A person can try a failed run again, which runs the
+step anew. An automatic ask has a time limit of 8 hours, 12 for motion graphics.
