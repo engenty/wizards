@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/markdown.ts.
+// From engenty wizards, apps/studio/src/studio/space/blocks/markdown.ts.
 // Markdown ⇄ the block editor's document (ProseMirror JSON).
 //
 // A document stays Markdown, and a small edit gives a small change of its text:

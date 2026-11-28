@@ -510,7 +510,7 @@ async function previewFor(path: string): Promise<string | null> {
  * The app's files are served by both halves: a wizard's page loads its scripts from `/studio`
  * too. Which pages a half answers follows its role.
  */
-const webDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../web/dist");
+const webDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../studio/dist");
 const STUDIO_FILES = ["/install.sh", "/install.ps1"];
 const DOORS_FILES = ["/embed.js", "/sw.js"];
 const PAGES = new RegExp(

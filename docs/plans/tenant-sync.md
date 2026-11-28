@@ -131,7 +131,7 @@ No libSQL/Turso sync feature carries this today:
   `wizard.home` (no merge) or a true two-way sync of drafts? Decided on 2026-10-21: a true
   two-way sync, editable on both sides, with the person choosing in a conflict.
 - The studio already merges drafts three ways: `mergeDrafts` (`packages/shared/src/merge.ts`)
-  in `apps/web/src/studio/live.tsx`, when a draft was written elsewhere while the studio
+  in `apps/studio/src/studio/live.tsx`, when a draft was written elsewhere while the studio
   edited it. It merges step by step and lets the studio's side win without saying so. The sync
   builds on it, but it must report conflicts instead of settling them.
 
@@ -527,7 +527,7 @@ docs/manage-contract.md, "Two-way sync of a space".
 | 9. Help from a model | `proposeMerge` (class `high`, three tries, the checks) |
 | 10. Several spaces | `projectLimit()` reads the organization's number (`sync/state.ts`); spaces of either side join by themselves, a switch per space turns one off |
 | 11. Move over | `POST /sync/spaces/:id/adopt` when a space starts to sync; the one-way sync stays for installs without the switch |
-| Studio | `apps/web/src/studio/CloudSync.tsx`: Settings › Spaces in the cloud, the notice on a wizard, page or table, the bar above every page |
+| Studio | `apps/studio/src/studio/CloudSync.tsx`: Settings › Spaces in the cloud, the notice on a wizard, page or table, the bar above every page |
 
 Tested: `test/sync-merge.test.ts` (the cases of the study), `test/sync.test.ts` (both sides in
 one process: first sync, push, pull, deletes, merges with their notice and undo, conflicts and

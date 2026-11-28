@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/report/Crashed.tsx, without its report.
+// From engenty wizards, apps/studio/src/report/Crashed.tsx, without its report.
 import { Component, type ReactNode } from "react";
 import { t } from "./lib/i18n";
 import { Button } from "./ui";

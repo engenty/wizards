@@ -400,7 +400,7 @@
       ]
     },
     {
-      "id": "apps/web",
+      "id": "apps/studio",
       "kind": "app",
       "label": "studio",
       "packages": [

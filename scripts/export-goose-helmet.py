@@ -1,6 +1,6 @@
 # Exports Goose's flight helmet, as built by scripts/goose-helmet-model.py, into the two files
 # the engenty renderer loads: a compact mesh and the livery texture.
-#   blender -b goose-helmet.blend --python scripts/export-goose-helmet.py -- apps/web/src/engenty/assets
+#   blender -b goose-helmet.blend --python scripts/export-goose-helmet.py -- apps/studio/src/engenty/assets
 #
 # goose-helmet.bin: header "GHLM", vertex count, index count, opaque index count (uint32 each),
 # position scale (float32); then 18-byte vertices (int16 position xyz in head units times the

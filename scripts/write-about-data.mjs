@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes what the app shows as its changelog and its open-source credits,
-// apps/web/src/about/{changelog,oss-credits}.json, and the third-party part of COPYRIGHTS.md.
+// apps/studio/src/about/{changelog,oss-credits}.json, and the third-party part of COPYRIGHTS.md.
 // Commit all three.
 //
 //   pnpm about:data               all
@@ -22,7 +22,7 @@ import { cliffContext, groupDocsCommits } from "./git-cliff.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const CHANGELOG_JSON = join(root, "changelog.json");
-const OUT_DIR = join(root, "apps", "web", "src", "about");
+const OUT_DIR = join(root, "apps", "studio", "src", "about");
 const OUT_CHANGELOG = join(OUT_DIR, "changelog.json");
 const OUT_CREDITS = join(OUT_DIR, "oss-credits.json");
 const OUT_COPYRIGHTS = join(root, "COPYRIGHTS.md");

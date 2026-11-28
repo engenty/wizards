@@ -7,8 +7,8 @@ import {
 } from "@engenty/chatviews/shape";
 import { bound, validateSurface } from "@engenty/chatviews/surface";
 import { describe, expect, it, vi } from "vitest";
-import { fridgeSchema, fridgeShape } from "../../web/src/dev/data-shape";
-import { fridgePlan, fridgeView } from "../../web/src/dev/view-lab-sample";
+import { fridgeSchema, fridgeShape } from "../../studio/src/dev/data-shape";
+import { fridgePlan, fridgeView } from "../../studio/src/dev/view-lab-sample";
 
 // The model answers with the plan in a fenced block, as an agent mostly does.
 const answer = vi.hoisted(() => ({ text: "", chunk: 120 }));

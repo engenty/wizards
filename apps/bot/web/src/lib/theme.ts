@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/lib/theme.ts: light, branded and dark, picked by the person
+// From engenty wizards, apps/studio/src/lib/theme.ts: light, branded and dark, picked by the person
 // and kept in this browser, and the base colour: the branded theme stands on it, the light and
 // the dark one take it for their buttons and marks. Without a pick it is branded, on petrol.
 import { useSyncExternalStore } from "react";

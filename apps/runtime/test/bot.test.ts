@@ -62,7 +62,7 @@ describe("wizards bot", () => {
   });
 
   it("gets the same Node as install.sh", () => {
-    const installer = readFileSync(join(__dirname, "../../web/public/install.sh"), "utf8");
+    const installer = readFileSync(join(__dirname, "../../studio/public/install.sh"), "utf8");
     expect(installer).toContain(`ENGENTY_WIZARDS_NODE_VERSION:-${bot.NODE_VERSION}}`);
   });
 

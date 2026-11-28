@@ -4,7 +4,7 @@
 
 /*
  * The app's colours, derived the way the app derives them and from the same seeds
- * (apps/web/src/styles: ember-primitives.css, shadcn-ember.css, app.css): warm paper with white
+ * (apps/studio/src/styles: ember-primitives.css, shadcn-ember.css, app.css): warm paper with white
  * cards in light, the deep blue of an engenty's stage in dark, ember as the one accent. The names
  * are the app's. Its three typefaces are loaded in app/layout.tsx.
  */

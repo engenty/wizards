@@ -276,7 +276,7 @@ for the kind denies (`rule_never`). It reads the rule as it is, so the warning i
 rule says *Erlaubt*. A paused connection and a wizard’s own connection never warn. The warnings
 are `StepWarning[]` (shared) on the wizard’s state and on the answer of `PUT /wizards/:id/draft`,
 beside `issues`. They are no issue: the draft saves and publishes. The editor words them in
-`apps/web/src/studio/editor/step-warnings.ts`. MCP’s `get_wizard`, `edit_wizard` and
+`apps/studio/src/studio/editor/step-warnings.ts`. MCP’s `get_wizard`, `edit_wizard` and
 `replace_wizard` answer them too, each with a `message` a model can read
 (`note.step_rule_never` in `prompts/mcp.md`).
 

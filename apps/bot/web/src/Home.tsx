@@ -98,7 +98,7 @@ function useWidth(ref: React.RefObject<HTMLElement | null>, key: unknown): numbe
  * The line between two columns: the list and the chat, or the chat and what stands beside it.
  * The person drags it (the whole page shows the resize cursor and selects no text meanwhile),
  * or moves it with the arrow keys, Shift for larger steps; a double click gives the width back
- * to the app. After engenty wizards' splitter (apps/web/src/studio/EditorPage.tsx).
+ * to the app. After engenty wizards' splitter (apps/studio/src/studio/EditorPage.tsx).
  */
 function Divider({
   chat,

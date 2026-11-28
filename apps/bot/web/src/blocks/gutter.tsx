@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/gutter.tsx.
+// From engenty wizards, apps/studio/src/studio/space/blocks/gutter.tsx.
 // The handle beside each block: + adds a paragraph below, ⋮⋮ drags the block or opens its menu
 // (turn into, duplicate, delete). A block is a top-level node (a whole list or table), and "turn
 // into" goes through the editor's commands so lists convert too. Under a finger there is no

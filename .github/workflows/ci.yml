@@ -135,8 +135,8 @@ jobs:
           BRANCH: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          skip='^(apps/(bot|docs|portal|web)/|docs/|[A-Z]+\.md$)'
-          read='^(apps/docs/public/schema|apps/web/public/install\.sh$|apps/web/src/dev/(view-lab-sample|data-shape)|docs/content/dev/wizard-format)'
+          skip='^(apps/(bot|docs|portal|studio)/|docs/|[A-Z]+\.md$)'
+          read='^(apps/docs/public/schema|apps/studio/public/install\.sh$|apps/studio/src/dev/(view-lab-sample|data-shape)|docs/content/dev/wizard-format)'
           case "$BRANCH" in
             release/v*) skip="$skip|^(package\.json|plugin/plugin\.json|plugin/\.claude-plugin/plugin\.json)$" ;;
           esac
@@ -379,7 +379,7 @@ jobs:
           }
           # The runtime: compose.cloud.yaml with the images (apps/runtime/Dockerfile,
           # deploy/Dockerfile.browser, deploy/Dockerfile.sandbox) built above.
-          move deploy/runtime apps/runtime apps/web apps/sandbox packages modules plugin \
+          move deploy/runtime apps/runtime apps/studio apps/sandbox packages modules plugin \
             deploy/Dockerfile.browser deploy/browser-entrypoint.sh deploy/Dockerfile.sandbox \
             deploy/Dockerfile.sandbox.dockerignore compose.cloud.yaml .dockerignore \
             package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json \

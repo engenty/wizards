@@ -1217,7 +1217,7 @@ Built on the combined branch, for Part 1, the text form, the first pass, the sho
 | `packages/runner/src/fields.tsx`, new `packages/runner/src/field-looks.tsx` | slider, stepper, list looks |
 | `packages/runner/src/RunnerView.tsx` | sections in the progress bar; page components |
 | `packages/runner/src/surface.tsx` | `Field`, `Choice`, `Toggle`, `Slider`; `calc` props; view state saved |
-| `apps/web/src/studio/editor/Inspector.tsx`, `FlowDiagram.tsx` | a `calc` test as text |
+| `apps/studio/src/studio/editor/Inspector.tsx`, `FlowDiagram.tsx` | a `calc` test as text |
 | `apps/runtime/src/prompts/authoring.md` | `look`, `section`, `calc`, page components, view inputs |
 | `apps/docs/public/schema/v2/wizard.json`, `wizard-package.json` | regenerated |
 | `docs/content/dev/wizard-format` | the format additions |
@@ -1229,8 +1229,8 @@ Built on the combined branch, for Part 1, the text form, the first pass, the sho
 | `apps/runtime/src/services/architect.ts` | `fastCreateTurn`; `architectTurn` with `{ asked }` |
 | `apps/runtime/src/agents/subscription.ts`, `chat-clients.ts` | `subscriptionText`: the CLI without tools, MCP or session |
 | `apps/runtime/src/prompts/architect.md` | `firstpass.system`, `firstpass.lang`, `firstpass.followup` |
-| `apps/runtime/src/texts.ts`, `apps/web/src/lib/i18n.ts` | the first pass's status lines, "Being prepared…" |
-| `apps/web/src/studio/editor/ChatPanel.tsx`, `FlowDiagram.tsx` | the `preparing` event; steps marked while the architect works |
+| `apps/runtime/src/texts.ts`, `apps/studio/src/lib/i18n.ts` | the first pass's status lines, "Being prepared…" |
+| `apps/studio/src/studio/editor/ChatPanel.tsx`, `FlowDiagram.tsx` | the `preparing` event; steps marked while the architect works |
 | `apps/runtime/src/engine/runner.ts` | `needsNoRunner`; `answerGoesOn`: the shortcut, `pushRun`, the timing line; `submitPage` and `reviewStep`: `kick` only when the run went on |
 | `packages/shared/src/definition.ts` | `AheadRule`, `AheadPage`, `nextInBrowser` |
 | `packages/shared/src/run.ts` | `RunView.rev`, `unsent`, `ahead`, `pagesSent`; `RunState.pagesSent` |
@@ -1239,7 +1239,7 @@ Built on the combined branch, for Part 1, the text form, the first pass, the sho
 | `apps/runtime/src/engine/runner.ts` | `keepUnsent`, `aheadOf`; the view: `rev`, `unsent`, `ahead`, `pagesSent`; `submitPage`: sequence numbers, clears `unsent[stepId]` |
 | `apps/runtime/src/routes/runs.ts` | `PUT /:id/pages/:stepId/unsent`; `seq`, `tab` and `rev` on `POST /:id/pages/:stepId` |
 | `packages/runner/src/RunnerView.tsx`, `api.ts` | saves what is typed (`useKeepTyping`, `api.keep`); the saving notes |
-| `apps/web/src/runner/useRun.ts` | pages in flight, one at a time; the page ahead; drops a view older than the last confirmed `rev`; retries; a refused page |
+| `apps/studio/src/runner/useRun.ts` | pages in flight, one at a time; the page ahead; drops a view older than the last confirmed `rev`; retries; a refused page |
 | new `apps/runtime/src/routes/peer.ts`, `secrets/signing.ts` | `POST /api/peer/runs/:id/take`; `peerTicket`, `peerTicketValid` |
 | `apps/runtime/src/engine/runner.ts` | `kick` calls a runner that reports; `takeNow`; `RunState.holdLater`, the hold before the next step that costs |
 | `apps/runtime/src/engine/events.ts` | `watchRun` every 100 ms for 15 s after a change |

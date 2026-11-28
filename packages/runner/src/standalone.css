@@ -1,7 +1,7 @@
 /*
  * A wizard's page on a website that has no Tailwind of its own (the WordPress plugin, OpenUI): the
  * utilities the components use, built over this package's sources; the studio's tokens, derived
- * from the look a host passes (as apps/web/src/styles/ember-primitives.css derives them); the
+ * from the look a host passes (as apps/studio/src/styles/ember-primitives.css derives them); the
  * helper rules of the studio's app.css the runner relies on. scripts/css.mjs scopes every rule to
  * `.engenty-runner`.
  */

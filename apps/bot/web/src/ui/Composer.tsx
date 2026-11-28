@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/ui/composer.tsx: the pill, its plus menu, files and
+// From engenty wizards, apps/studio/src/ui/composer.tsx: the pill, its plus menu, files and
 // dictation. The files go to the home as they are attached; a photo from the camera is one of
 // them.
 import type { FileRef } from "@wizards-bot/protocol";

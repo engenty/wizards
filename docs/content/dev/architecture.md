@@ -15,8 +15,8 @@ they fit, with the folder each one lives in.
 | Part | Folder | What it does |
 |---|---|---|
 | Runtime | `apps/runtime/src` | The server: the API, the step runner, the databases, the models, the broker, the plugins |
-| Studio | `apps/web/src/studio` | Where people build wizards, and where Work mode lives |
-| Runner pages | `apps/web/src/runner` | What a person sees at a wizard’s link: its pages, its chat, the result |
+| Studio | `apps/studio/src/studio` | Where people build wizards, and where Work mode lives |
+| Runner pages | `apps/studio/src/runner` | What a person sees at a wizard’s link: its pages, its chat, the result |
 | Shared | `packages/shared/src` | The wizard definition and its validator, the words the runtime and the studio share, the feature switches |
 | `@engenty/wizards` | `packages/wizards` | What code outside the repository imports: the plugin SDK, `@engenty/wizards-runner`, the OpenUI parts |
 | Modules | `modules/` | Plugins that ship with the runtime |
@@ -47,7 +47,7 @@ Every role serves what both halves need: `/api/health`, `/api/config`, the runs�
 Studio and Work are two modes of one web app, and the `studio` half serves both: `/api/studio`
 and `/api/studio/work`. They share the sign-in, the tenant database and the broker’s rules. The
 line between them is drawn per person, not per process: `allowedModes`
-(`apps/web/src/lib/mode.ts`) gives the people who build Studio, Work and Client, and everyone else
+(`apps/studio/src/lib/mode.ts`) gives the people who build Studio, Work and Client, and everyone else
 Work and Client. Client has no server half of its own. Published wizards come in through `doors`:
 a guest’s run has no person signed in, never gets the Docker sandbox and meets the broker as a
 guest. That is the one boundary between processes.
@@ -252,7 +252,7 @@ client’s name.
 ## Work mode
 
 Work’s chats run on the team’s Bot Server (wizards.bot, a home of `apps/bot`), not in
-the runtime. The studio shows that server’s own page in a frame (`apps/web/src/studio/work/TeamHome.tsx`).
+the runtime. The studio shows that server’s own page in a frame (`apps/studio/src/studio/work/TeamHome.tsx`).
 The runtime only finds the server and signs the person in (`routes/work.ts`):
 
 | Step | Who | What |
@@ -271,7 +271,7 @@ The chat knows the space open in the studio and acts there as the person:
 | Step | Who | What |
 |---|---|---|
 | Listen | Bot Server’s page → studio | `{ type: "wizards.ready" }` to its parent, once it listens |
-| Tell | Studio → Bot Server’s page | `{ type: "wizards.space", id, name }` after that, and again when the space is switched. Sent to the server’s origin only (`apps/web/src/studio/work/open-space.ts`) |
+| Tell | Studio → Bot Server’s page | `{ type: "wizards.space", id, name }` after that, and again when the space is switched. Sent to the server’s origin only (`apps/studio/src/studio/work/open-space.ts`) |
 | Call | Bot Server → runtime | `/api/mcp` with a ten-minute token of the Manage-App for the person the turn is for. Its client is `wizards-bot-home`, its scopes `data:read elements:read elements:run` |
 
 The runtime treats that token like any other: it checks the space and the space’s rules for the

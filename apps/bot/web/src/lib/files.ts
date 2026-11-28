@@ -1,5 +1,5 @@
 // From engenty wizards: `formatBytes` (packages/shared/src/numbers.ts), `kindOf` and `typeLabel`
-// (apps/web/src/ui/file-preview.tsx), `pastedName` (apps/web/src/ui/composer.tsx).
+// (apps/studio/src/ui/file-preview.tsx), `pastedName` (apps/studio/src/ui/composer.tsx).
 
 import { FILE_LIMIT, FILES_PER_MESSAGE } from "@wizards-bot/protocol/limits";
 

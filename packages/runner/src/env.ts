@@ -6,11 +6,11 @@ import { type Lang, setRunnerLang } from "./i18n.js";
 
 /**
  * What the runner needs of the page around it, given once by the host before anything renders:
- * the studio (apps/web) with its base path, its mobile-app bridge and its engenty; the WordPress
+ * the studio (apps/studio) with its base path, its mobile-app bridge and its engenty; the WordPress
  * plugin with its REST routes and its own engenty. The runner itself knows no server.
  */
 
-/** What a mobile app around the page may offer (apps/web/src/lib/app.ts names them). */
+/** What a mobile app around the page may offer (apps/studio/src/lib/app.ts names them). */
 export type AppAbility =
   | "scan"
   | "share"

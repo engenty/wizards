@@ -2,7 +2,7 @@
 //
 //   @engenty/wizards-runtime  the runtime (built server, built SPA, plugin template, the modules),
 //                             the `wizards` command and the workspace packages inside it: what the
-//                             installer (apps/web/public/install.sh), the updates and the desktop
+//                             installer (apps/studio/public/install.sh), the updates and the desktop
 //                             app install into ~/.engenty/wizards
 //   wizards                   the launcher `npx wizards` runs: bin/wizards.mjs and the installers,
 //                             no dependencies, a few dozen KB. It installs the runtime with the
@@ -29,7 +29,7 @@
 // dist/npm/engenty-<library>-<version>.tgz for each MIT library.
 // Publish the runtime first: the launcher installs the runtime of its own version from npm.
 //
-// The folder keeps the checkout's layout (apps/runtime/dist, apps/web/dist, plugin/), so the
+// The folder keeps the checkout's layout (apps/runtime/dist, apps/studio/dist, plugin/), so the
 // runtime finds the SPA and the plugin template the same way everywhere.
 import { execFileSync } from "node:child_process";
 import {
@@ -88,7 +88,7 @@ const readJson = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));
 const BUILT = [
   "apps/runtime/dist",
   "apps/runtime/assets",
-  "apps/web/dist",
+  "apps/studio/dist",
   "packages/shared/dist",
   "packages/wizards/dist",
   "packages/kernel/dist",
@@ -113,7 +113,7 @@ rmSync(outDir, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 for (const path of [
   "apps/runtime/dist",
-  "apps/web/dist",
+  "apps/studio/dist",
   "plugin",
   "bin",
   "LICENSE",
@@ -349,7 +349,7 @@ for (const file of ["wizards.mjs", "bot.mjs", "bot-tunnel.mjs"]) {
 }
 chmodSync(join(launcherStage, "bin", "wizards.mjs"), 0o755);
 for (const file of ["install.sh", "install.ps1"]) {
-  cpSync(join(root, "apps", "web", "public", file), join(launcherStage, file));
+  cpSync(join(root, "apps", "studio", "public", file), join(launcherStage, file));
 }
 for (const file of ["LICENSE", "LICENSE-FIGURES", "TRADEMARKS.md", "README.md"]) {
   cpSync(join(root, file), join(launcherStage, file));

@@ -65,7 +65,7 @@ with the app's release, not before.
 | The header, the client list, the checks | `apps/runtime/src/clients.ts` |
 | The check on the start of a run, the id on the run | `apps/runtime/src/routes/runs.ts`, `engine/runner.ts` (`createRun`), `db/schema.ts` (`run.client`), migration `0011_run_client` |
 | The managed runtime fetches the list at the start and hourly | `apps/runtime/src/index.ts` |
-| The runner sends `web`, or `app` inside the mobile app | `apps/web/src/lib/api.ts` |
+| The runner sends `web`, or `app` inside the mobile app | `apps/studio/src/lib/api.ts` |
 | The mobile app's own requests send `app` | `apps/mobile/src/data/runtime.ts` |
 | The contract: `GET /v1/clients` | `docs/manage-contract.md` |
 | The page for programs | `docs/content/dev/api.md` |

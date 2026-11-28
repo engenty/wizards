@@ -17,7 +17,7 @@ are in the code.
 | Folder | Name | What it is | Ships as |
 |---|---|---|---|
 | `apps/runtime` | `@engenty/wizards-runtime` | The server: the API, the step runner, the databases, the models, the broker, the plugins. Also the `wizards` command (`src/cli`) | npm, image |
-| `apps/web` | `@engenty/wizards-studio` | The web app: the studio with Work and Client, the runner pages, the share page | Inside the runtime |
+| `apps/studio` | `@engenty/wizards-studio` | The web app: the studio with Work and Client, the runner pages, the share page | Inside the runtime |
 | `apps/portal` | `@engenty/wizards-portal` | A team’s host at `<team>.wizards.page`: its public pages, and the client portal under `/portal` | Image |
 | `apps/sandbox` | `@engenty/wizards-sandbox` | The cloud’s sandbox: agentOS in a container of its own, behind a small HTTP API. One VM per run | Image |
 | `apps/docs` | `@engenty/wizards-docs` | This documentation site (Next.js and Fumadocs). Its pages are in `docs/content` | Image |
@@ -62,7 +62,7 @@ An arrow means “imports”, from the `dependencies` of each `package.json`.
 ```mermaid
 flowchart TB
   runtime["wizards-runtime<br/>apps/runtime"]
-  studio["wizards-studio<br/>apps/web"]
+  studio["wizards-studio<br/>apps/studio"]
   wizards["wizards<br/>packages/wizards"]
   shared["wizards-shared"]
   runner["wizards-runner"]

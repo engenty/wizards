@@ -1,5 +1,5 @@
 /**
- * The flat engenty as the open repository draws it (`apps/web/src/engenty/engenty.tsx`): an
+ * The flat engenty as the open repository draws it (`apps/studio/src/engenty/engenty.tsx`): an
  * idle SMIL morph, a blink, and pupils and body that follow the pointer (`gaze.js` below, the
  * runtime's `use-engenty-gaze.ts` without React). Kept here as strings: the page is server-made
  * HTML, and the figures are the one thing on it that moves.

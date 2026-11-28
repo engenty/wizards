@@ -132,7 +132,7 @@ Three ways, all ending in the same `Trigger` row:
 
 | | Holds | Touches |
 |---|---|---|
-| 1 | `Trigger` table and service, share dialog section, **schedule** and **address**, filling the first page, `startedBy` in run state, "Run now", `perDay`, pause after failures | `packages/shared/src/run.ts`, `apps/runtime/src/db`, `services/triggers.ts`, `routes/public.ts` (`/start/:token`), `apps/web/src/studio/share/*`, `test-and-share.md` |
+| 1 | `Trigger` table and service, share dialog section, **schedule** and **address**, filling the first page, `startedBy` in run state, "Run now", `perDay`, pause after failures | `packages/shared/src/run.ts`, `apps/runtime/src/db`, `services/triggers.ts`, `routes/public.ts` (`/start/:token`), `apps/studio/src/studio/share/*`, `test-and-share.md` |
 | 2 | **mail** (cloud address in manage, polled connection locally), **data** for lists and space files, **wizard** on `run.completed` | `apps/runtime/src/plugins/events.ts` → trigger bus, manage `/v1/mail/in`, `connectors` |
 | 3 | the assistant writes triggers; plugin SDK `registerTrigger` / `fireTrigger`; `contacts` and `shop` plugins register theirs; connector polling | `services/architect.ts`, `packages/plugin-sdk`, the closed plugins |
 | 4 | handover to `hitl-at-scale`: owner's inbox lists triggered runs waiting, deadlines on a wait | that plan |

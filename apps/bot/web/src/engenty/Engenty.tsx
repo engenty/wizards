@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC-BY-4.0
-// From engenty wizards, apps/web/src/engenty/engenty.tsx: the flat figure, without costumes.
+// From engenty wizards, apps/studio/src/engenty/engenty.tsx: the flat figure, without costumes.
 import type { EngentyColor, EngentyKind } from "@wizards-bot/protocol";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { ENGENTY_FILL } from "./colors";

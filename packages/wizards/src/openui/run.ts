@@ -7,7 +7,7 @@ const STALE_MS = 45_000;
 
 /**
  * One run, live: the runtime's stream of the whole view, plus the commands a person gives. The
- * same as the studio's `useRun` (apps/web/src/runner/useRun.ts), on the runner's own client, so
+ * same as the studio's `useRun` (apps/studio/src/runner/useRun.ts), on the runner's own client, so
  * it talks to whichever runtime `configureWizards` named. `prefill` starts a page's fields with
  * answers the chat already knows; the person still sees and sends the page.
  */

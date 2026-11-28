@@ -38,7 +38,7 @@ const system = window.matchMedia("(prefers-color-scheme: dark)");
 /**
  * The pick shared with engenty's other pages (the account pages): a readable cookie on the site's
  * parent domain holding "light", "branded", "dark" or "system", like the language's
- * (engenty-wizards-manage, apps/web/src/lib/theme.ts).
+ * (engenty-wizards-manage, apps/studio/src/lib/theme.ts).
  */
 const SHARED_COOKIE = "engenty_theme";
 

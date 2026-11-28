@@ -325,7 +325,7 @@ Members see everything; connecting, offering and disconnecting are `role: "admin
 
 | Where | What |
 |---|---|
-| `packages/shared/src/surface.ts`, `apps/web/src/runner/surface.tsx` | `Row`/`Image` take `image` as an absolute URL (today an asset of the run); `Row` gets `price`; `Button` `choose` writes `{ id }` of its row into the step's answer so the next agent step gets what was picked |
+| `packages/shared/src/surface.ts`, `apps/studio/src/runner/surface.tsx` | `Row`/`Image` take `image` as an absolute URL (today an asset of the run); `Row` gets `price`; `Button` `choose` writes `{ id }` of its row into the step's answer so the next agent step gets what was picked |
 | `apps/runtime/src/engenty/connections-shopify`, `-woocommerce`, `-shopware`, `-magento` | The four connectors, `api_key` in v1 |
 | `server.connections` | `start` for an `api_key` connector (today OAuth only): takes the keys, tries one read, keeps them sealed |
 | `server.spaceData` | `list` and `get` for Wissen pages by parent or by the plugin that wrote them, for the `wissen` source |

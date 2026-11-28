@@ -1,4 +1,4 @@
-// From engenty wizards, apps/web/src/studio/space/blocks/schema.ts.
+// From engenty wizards, apps/studio/src/studio/space/blocks/schema.ts.
 // The block editor's nodes and marks: what markdown has, plus what `markdown.ts` needs to write a
 // block back the way it was (list markers, fences, line breaks, autolinks), and markdown blocks.
 
