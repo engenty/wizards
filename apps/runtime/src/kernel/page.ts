@@ -1,6 +1,6 @@
 import { type AskRow, INPUT, type Row } from "@engenty/wizards-kernel";
 import type { Step, WizardDefinition } from "@engenty/wizards-shared/definition";
-import type { RunState, StepOutput } from "@engenty/wizards-shared/run";
+import type { RunState, RunView, StepOutput } from "@engenty/wizards-shared/run";
 import type { RunRow } from "../engine/types.js";
 import { stepOf } from "./batteries.js";
 import type { KernelRunView } from "./host.js";
@@ -282,5 +282,35 @@ export function kernelPage(run: RunRow, view: KernelRunView): RunRow {
     definition: { ...shell, steps } as WizardDefinition,
     cursor,
     state,
+  };
+}
+
+/**
+ * What stands beside the run (the file's `canvas`), read from the run as its page: the steps it
+ * names that left something, in its order, and the one of them at work. `hide`: results that stay
+ * in the space for this viewer. Nothing where the file has no canvas.
+ */
+export function kernelCanvas(
+  run: RunRow,
+  page: RunRow,
+  hide: ReadonlySet<string> = new Set(),
+): RunView["canvas"] {
+  const canvas = run.definition.kernel?.canvas;
+  if (!canvas) {
+    return undefined;
+  }
+  const shown = canvas.show.flatMap((id) => {
+    const step = page.definition.steps.find((s) => s.id === id);
+    const output = page.state.outputs[id];
+    return step && output && !hide.has(id) ? [{ step, output, formats: [], label: null }] : [];
+  });
+  const working =
+    page.status === "running" && page.cursor && canvas.show.includes(page.cursor)
+      ? page.cursor
+      : undefined;
+  return {
+    ...(canvas.title ? { title: canvas.title } : {}),
+    shown,
+    ...(working ? { working } : {}),
   };
 }

@@ -3,7 +3,7 @@ import { type KernelFile, kernelShell } from "@engenty/wizards-shared/kernel-fil
 import { describe, expect, it } from "vitest";
 import type { RunRow } from "../src/engine/types.js";
 import type { KernelRunView } from "../src/kernel/host.js";
-import { kernelPage } from "../src/kernel/page.js";
+import { kernelCanvas, kernelPage } from "../src/kernel/page.js";
 
 const file = {
   version: "0.3.0",
@@ -135,5 +135,23 @@ describe("a run of version 0.3.0 on its page", () => {
       title: "Is the letter right?",
       description: "Check the name and the date.",
     });
+  });
+
+  it("puts what the file's canvas names beside the run: what was made, and the step at work", () => {
+    const withCanvas = {
+      ...run,
+      definition: kernelShell({ ...file, canvas: { title: "Your letter", show: ["ask", "write"] } }),
+    } as RunRow;
+    const rows: Row[] = [{ n: 0, step: "ask", left: true, value: "Dear N", to: "write" }];
+    const page = {
+      ...kernelPage(withCanvas, view(rows, "write", { status: "running", waiting: [] })),
+      status: "running",
+    } as RunRow;
+    const canvas = kernelCanvas(withCanvas, page);
+    expect(canvas).toMatchObject({ title: "Your letter", working: "write" });
+    expect(canvas?.shown.map((x) => [x.step.id, x.output?.text])).toEqual([["ask", "Dear N"]]);
+    // A result that stays in the space is not shown beside the run either.
+    expect(kernelCanvas(withCanvas, page, new Set(["ask"]))?.shown).toEqual([]);
+    expect(kernelCanvas(run, page)).toBeUndefined();
   });
 });

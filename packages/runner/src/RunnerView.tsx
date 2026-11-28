@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskPanel, QuestionPanel } from "./AskPanel.js";
+import { Canvas, CanvasSlot, canvasOf, OnCanvas, startedAt, useRoomBeside } from "./canvas.js";
 import { DataEditor, editableData, StudioData } from "./data.js";
 import {
   disableNotify,
@@ -582,18 +583,17 @@ function Working({
   view,
   compact,
   awake,
+  beside,
 }: {
   view: RunView;
   compact?: boolean;
   /** The screen is kept on while the step works. */
   awake: boolean;
+  /** The canvas beside the page shows the step's pictures. */
+  beside?: boolean;
 }) {
-  const started = useMemo(() => {
-    const e = [...view.events]
-      .reverse()
-      .find((ev) => ev.type === "step_started" && ev.stepId === view.step?.id);
-    return e ? new Date(e.at).getTime() : Date.now();
-  }, [view.events, view.step?.id]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the events or the step change
+  const started = useMemo(() => startedAt(view), [view.events, view.step?.id]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -628,7 +628,7 @@ function Working({
       <div className="mt-1 text-[0.8125rem] text-ink-4 tabular-nums">
         {t("run.elapsed", { s: Math.max(0, Math.round((now - started) / 1000)) })}
       </div>
-      {pictures.length ? (
+      {pictures.length && !beside ? (
         <div className="mt-5 flex max-w-full flex-wrap justify-center gap-2">
           {pictures.slice(-8).map((id) => (
             <img
@@ -787,105 +787,107 @@ function Review({
     <div className="animate-rise">
       <StepHeading title={step.title} description={step.description} />
       <div className="flex flex-col gap-6">
-        {/* A step the run skipped (a branch) has nothing to review. */}
-        {view.shown
-          .filter((x) => x.kept)
-          .map(({ step: s, label }) => (
-            <KeptCard key={s.id} title={label ?? s.title} />
-          ))}
-        {view.shown
-          .filter((x) => x.output)
-          .map(({ step: s, output }) => {
-            // A json step's data is edited by its schema, a written one as its text.
-            const data = editableData(s);
-            const editable =
-              Boolean(step.edit) &&
-              ((s.type === "agent" && s.output.format !== "json") || Boolean(data));
-            const draft = drafts[s.id];
-            const heading = (menu: React.ReactNode) => (
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <h3 className="font-medium text-[0.8125rem] text-ink-3 uppercase tracking-[0.06em]">
-                  {s.title}
-                </h3>
-                <div className="flex items-center">
-                  {editable && !editing[s.id] ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditing((e) => ({ ...e, [s.id]: true }))}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] text-ink-2 hover:bg-accent hover:text-ink coarse:h-11"
-                    >
-                      <Pencil className="size-3.5" /> {t("run.edit")}
-                    </button>
-                  ) : null}
-                  {menu}
+        <OnCanvas>
+          {/* A step the run skipped (a branch) has nothing to review. */}
+          {view.shown
+            .filter((x) => x.kept)
+            .map(({ step: s, label }) => (
+              <KeptCard key={s.id} title={label ?? s.title} />
+            ))}
+          {view.shown
+            .filter((x) => x.output)
+            .map(({ step: s, output }) => {
+              // A json step's data is edited by its schema, a written one as its text.
+              const data = editableData(s);
+              const editable =
+                Boolean(step.edit) &&
+                ((s.type === "agent" && s.output.format !== "json") || Boolean(data));
+              const draft = drafts[s.id];
+              const heading = (menu: React.ReactNode) => (
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <h3 className="font-medium text-[0.8125rem] text-ink-3 uppercase tracking-[0.06em]">
+                    {s.title}
+                  </h3>
+                  <div className="flex items-center">
+                    {editable && !editing[s.id] ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditing((e) => ({ ...e, [s.id]: true }))}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] text-ink-2 hover:bg-accent hover:text-ink coarse:h-11"
+                      >
+                        <Pencil className="size-3.5" /> {t("run.edit")}
+                      </button>
+                    ) : null}
+                    {menu}
+                  </div>
                 </div>
-              </div>
-            );
-            const shown =
-              data && output && editable && editing[s.id] ? (
-                <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border-soft">
-                  <DataEditor
-                    shape={stepShape(data)}
-                    value={
-                      draft && typeof draft === "object"
-                        ? draft
-                        : ((output.json ?? {}) as Record<string, unknown>)
-                    }
-                    onChange={(next) => setDrafts((d) => ({ ...d, [s.id]: next }))}
-                    start="edit"
-                  />
-                </div>
-              ) : (
-                <OutputView
-                  base={`${runBase(view.id)}`}
-                  step={s}
-                  output={output}
-                  onView={keepView(view.id, s.id)}
-                  editable={editable && editing[s.id] && !data}
-                  draft={typeof draft === "string" ? draft : undefined}
-                  onDraft={(text) => setDrafts((d) => ({ ...d, [s.id]: text }))}
-                  picked={picked[s.id]}
-                  onPick={
-                    step.regenerate
-                      ? (i) => {
-                          // Picking a result says what the change is about.
-                          setTarget(s.id);
-                          setPicked((p) => {
-                            const now = p[s.id] ?? [];
-                            return {
-                              ...p,
-                              [s.id]: now.includes(i) ? now.filter((x) => x !== i) : [...now, i],
-                            };
-                          });
-                          prompt.current?.focus();
-                        }
-                      : undefined
-                  }
-                  onSurfaceAction={
-                    step.regenerate
-                      ? () => {
-                          setTarget(s.id);
-                          prompt.current?.focus();
-                        }
-                      : undefined
-                  }
-                />
               );
-            return (
-              <section key={s.id}>
-                {studio && data && output ? (
-                  <StudioData runId={view.id} step={data} output={output} header={heading}>
-                    {shown}
-                  </StudioData>
+              const shown =
+                data && output && editable && editing[s.id] ? (
+                  <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border-soft">
+                    <DataEditor
+                      shape={stepShape(data)}
+                      value={
+                        draft && typeof draft === "object"
+                          ? draft
+                          : ((output.json ?? {}) as Record<string, unknown>)
+                      }
+                      onChange={(next) => setDrafts((d) => ({ ...d, [s.id]: next }))}
+                      start="edit"
+                    />
+                  </div>
                 ) : (
-                  <>
-                    {heading(null)}
-                    {shown}
-                  </>
-                )}
-              </section>
-            );
-          })}
+                  <OutputView
+                    base={`${runBase(view.id)}`}
+                    step={s}
+                    output={output}
+                    onView={keepView(view.id, s.id)}
+                    editable={editable && editing[s.id] && !data}
+                    draft={typeof draft === "string" ? draft : undefined}
+                    onDraft={(text) => setDrafts((d) => ({ ...d, [s.id]: text }))}
+                    picked={picked[s.id]}
+                    onPick={
+                      step.regenerate
+                        ? (i) => {
+                            // Picking a result says what the change is about.
+                            setTarget(s.id);
+                            setPicked((p) => {
+                              const now = p[s.id] ?? [];
+                              return {
+                                ...p,
+                                [s.id]: now.includes(i) ? now.filter((x) => x !== i) : [...now, i],
+                              };
+                            });
+                            prompt.current?.focus();
+                          }
+                        : undefined
+                    }
+                    onSurfaceAction={
+                      step.regenerate
+                        ? () => {
+                            setTarget(s.id);
+                            prompt.current?.focus();
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              return (
+                <section key={s.id}>
+                  {studio && data && output ? (
+                    <StudioData runId={view.id} step={data} output={output} header={heading}>
+                      {shown}
+                    </StudioData>
+                  ) : (
+                    <>
+                      {heading(null)}
+                      {shown}
+                    </>
+                  )}
+                </section>
+              );
+            })}
+        </OnCanvas>
         {view.lists.map((list) => (
           <section key={list.def.id}>
             <h3 className="mb-2 font-medium text-[0.8125rem] text-ink-3 uppercase tracking-[0.06em]">
@@ -1041,60 +1043,64 @@ function Result({
         ) : null}
       </div>
       <div className="flex flex-col gap-6">
-        {/* What a step made from the space's own connections stays with the team: the page says so. */}
-        {view.shown
-          .filter((x) => x.kept)
-          .map(({ step: s, label }) => (
-            <KeptCard key={s.id} title={label ?? s.title} />
-          ))}
-        {/* A step the run skipped (a branch) has made nothing to hand over. */}
-        {made.map(({ step: s, output, formats, label }) => {
-          const data = editableData(s);
-          const heading = (menu: React.ReactNode) => (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-display font-semibold text-[1.0625rem]">{label ?? s.title}</h3>
-              <div className="flex items-center gap-1">
-                <DownloadButtons
-                  base={`${runBase(view.id)}`}
-                  stepId={s.id}
-                  formats={formats}
-                  title={label ?? s.title}
-                  step={s}
-                  output={output ?? undefined}
-                  foot={`${view.wizard.title} · ${new Date().toLocaleDateString(runnerEnv().lang)}`}
-                />
-                {menu}
+        <OnCanvas>
+          {/* What a step made from the space's own connections stays with the team: the page says so. */}
+          {view.shown
+            .filter((x) => x.kept)
+            .map(({ step: s, label }) => (
+              <KeptCard key={s.id} title={label ?? s.title} />
+            ))}
+          {/* A step the run skipped (a branch) has made nothing to hand over. */}
+          {made.map(({ step: s, output, formats, label }) => {
+            const data = editableData(s);
+            const heading = (menu: React.ReactNode) => (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-display font-semibold text-[1.0625rem]">{label ?? s.title}</h3>
+                <div className="flex items-center gap-1">
+                  <DownloadButtons
+                    base={`${runBase(view.id)}`}
+                    stepId={s.id}
+                    formats={formats}
+                    title={label ?? s.title}
+                    step={s}
+                    output={output ?? undefined}
+                    foot={`${view.wizard.title} · ${new Date().toLocaleDateString(runnerEnv().lang)}`}
+                  />
+                  {menu}
+                </div>
               </div>
-            </div>
-          );
-          const shown = (
-            <TranslatedOutput
-              view={view}
-              run={run}
-              step={s}
-              output={output}
-              onView={keepView(view.id, s.id)}
-            />
-          );
-          return (
-            <Card key={s.id} className="p-4 sm:p-5">
-              {studio && data && output ? (
-                <StudioData runId={view.id} step={data} output={output} header={heading}>
-                  {shown}
-                </StudioData>
-              ) : (
-                <>
-                  {heading(null)}
-                  {shown}
-                </>
-              )}
-              {output?.assets?.some((a) => a.ai) ? (
-                // Whoever publishes it has to say so too; the file already does, in its metadata.
-                <p className="mt-3 text-[0.75rem] text-ink-3 leading-relaxed">{t("ai.publish")}</p>
-              ) : null}
-            </Card>
-          );
-        })}
+            );
+            const shown = (
+              <TranslatedOutput
+                view={view}
+                run={run}
+                step={s}
+                output={output}
+                onView={keepView(view.id, s.id)}
+              />
+            );
+            return (
+              <Card key={s.id} className="p-4 sm:p-5">
+                {studio && data && output ? (
+                  <StudioData runId={view.id} step={data} output={output} header={heading}>
+                    {shown}
+                  </StudioData>
+                ) : (
+                  <>
+                    {heading(null)}
+                    {shown}
+                  </>
+                )}
+                {output?.assets?.some((a) => a.ai) ? (
+                  // Whoever publishes it has to say so too; the file already does, in its metadata.
+                  <p className="mt-3 text-[0.75rem] text-ink-3 leading-relaxed">
+                    {t("ai.publish")}
+                  </p>
+                ) : null}
+              </Card>
+            );
+          })}
+        </OnCanvas>
         {view.lists.map((list) => (
           <Card key={list.def.id} className="p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -1231,6 +1237,8 @@ export function RunnerBody({
   useKeyboardInset();
   const awake = useWakeLock(view?.status === "running" && !view.ask);
   useDoneSignal(view);
+  const room = useRoomBeside();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   if (run.notFound) {
     return <div className="py-24 text-center text-ink-3">{t("run.notFound")}</div>;
   }
@@ -1242,6 +1250,15 @@ export function RunnerBody({
     );
   }
   const step = view.step;
+  // Rows beside their files need the width of the screen.
+  const wide =
+    step?.type === "review" &&
+    view.status === "waiting_input" &&
+    view.lists.some((l) => l.def.check);
+  // The wizard's canvas stands beside the page, where the screen has room for both.
+  const beside = room && !compact && !wide;
+  // The page is a review or the result: what it shows goes on the canvas.
+  let shows = false;
   let body: React.ReactNode = null;
   if (view.answeredBy) {
     body = <AnsweredElsewhere view={view} run={run} compact={compact} />;
@@ -1260,7 +1277,14 @@ export function RunnerBody({
       </>
     );
   } else if (view.status === "running") {
-    body = <Working view={view} compact={compact} awake={awake} />;
+    body = (
+      <Working
+        view={view}
+        compact={compact}
+        awake={awake}
+        beside={beside && view.canvas?.working === step?.id}
+      />
+    );
   } else if (view.status === "sleeping" || view.status === "waiting_signal") {
     body = <Sleeping view={view} compact={compact} />;
   } else if (view.status === "failed") {
@@ -1272,17 +1296,15 @@ export function RunnerBody({
   } else if (step?.type === "review") {
     // A regenerated output is a fresh review: drafts and notes start over.
     const version = view.shown.map((x) => x.output?.at ?? "").join("|");
+    shows = true;
     body = (
       <Review key={`${step.id}:${version}`} view={view} run={run} step={step} studio={studio} />
     );
   } else if (step?.type === "result") {
+    shows = true;
     body = <Result view={view} run={run} step={step} onRestart={onRestart} studio={studio} />;
   }
-  // Rows beside their files need the width of the screen.
-  const wide =
-    step?.type === "review" &&
-    view.status === "waiting_input" &&
-    view.lists.some((l) => l.def.check);
+  const canvas = beside ? canvasOf(view, shows) : null;
   return (
     <div className="flex min-h-full flex-col">
       {stickyProgress ? (
@@ -1295,24 +1317,29 @@ export function RunnerBody({
       <div
         className={cn(
           "safe-x kb-tight mx-auto w-full flex-1",
-          wide
-            ? "max-w-[1240px] py-8"
-            : compact
-              ? "max-w-[620px] py-8"
-              : "max-w-[640px] py-8 sm:py-16",
+          canvas
+            ? "grid max-w-[1400px] grid-cols-[minmax(0,520px)_minmax(0,1fr)] gap-12 py-10"
+            : wide
+              ? "max-w-[1240px] py-8"
+              : compact
+                ? "max-w-[620px] py-8"
+                : "max-w-[640px] py-8 sm:py-16",
         )}
       >
-        {body}
-        {run.error && view.status !== "failed" ? (
-          <div className="mt-4 rounded-lg bg-rose-tint px-4 py-3 text-[0.875rem] text-rose">
-            {run.error}
-          </div>
-        ) : null}
-        {view.keeps && view.status !== "running" ? (
-          <div className="mt-10 flex justify-center">
-            <StoreButton runId={view.id} />
-          </div>
-        ) : null}
+        <div className="min-w-0">
+          <CanvasSlot.Provider value={canvas ? slot : null}>{body}</CanvasSlot.Provider>
+          {run.error && view.status !== "failed" ? (
+            <div className="mt-4 rounded-lg bg-rose-tint px-4 py-3 text-[0.875rem] text-rose">
+              {run.error}
+            </div>
+          ) : null}
+          {view.keeps && view.status !== "running" ? (
+            <div className="mt-10 flex justify-center">
+              <StoreButton runId={view.id} />
+            </div>
+          ) : null}
+        </div>
+        {canvas ? <Canvas view={view} parts={canvas} slot={setSlot} /> : null}
       </div>
     </div>
   );
