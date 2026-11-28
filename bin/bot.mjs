@@ -1,6 +1,7 @@
 // `wizards bot`: wizards.bot, a home for your own agent, on this computer. The home is the program
-// of github.com/engenty/wizards-bot; this installs a release of it, runs it as a service of yours
-// and pairs your devices with it (docs/hosted.md of that repo, "Contract", points 2 and 9).
+// in apps/bot of this repository, released under the tags `bot-v<version>`; this installs a release
+// of it, runs it as a service of yours and pairs your devices with it (apps/bot/docs/hosted.md,
+// "Contract", points 2 and 9).
 //
 // It lives beside the launcher, not in the runtime: `npx wizards bot install` works without
 // engenty wizards, and the runtime carries the same file, so its `wizards bot` is this one too.
@@ -70,7 +71,9 @@ import {
 
 /** The Node install.sh brings; the home gets the same where it needs one. */
 export const NODE_VERSION = "26.12.0";
-const REPO = "engenty/wizards-bot";
+const REPO = "engenty/wizards";
+/** The tags of wizards.bot's releases in REPO; the others are engenty wizards'. */
+const TAG = "bot-v";
 /** The port of the Bot Server of the wizards.bot Mac app: never taken by a home of this command. */
 export const MAC_APP_PORT = 4747;
 /** The first port a new home tries. */
@@ -308,16 +311,27 @@ function note(text) {
 
 // --- the release -----------------------------------------------------------------------------
 
-/** The release to install: its version, the tarball's address and its checksum, if GitHub has one. */
-export function findRelease(version) {
-  const tag = version ? `tags/v${version.replace(/^v/, "")}` : "latest";
-  const url = `https://api.github.com/repos/${REPO}/releases/${tag}`;
+/** A call of GitHub's API about REPO's releases: its JSON, or null. */
+function releases(path) {
+  const url = `https://api.github.com/repos/${REPO}/releases${path}`;
   const result = spawnSync(
     "curl",
     ["-fsSL", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: wizards", url],
     { encoding: "utf8" },
   );
-  const release = result.status === 0 ? JSON.parse(result.stdout) : null;
+  return result.status === 0 ? JSON.parse(result.stdout) : null;
+}
+
+/**
+ * The release to install: its version, the tarball's address and its checksum, if GitHub has one.
+ * Without a version, the newest of wizards.bot: REPO's own newest release is engenty wizards'.
+ */
+export function findRelease(version) {
+  const release = version
+    ? releases(`/tags/${TAG}${version.replace(/^(bot-)?v/, "")}`)
+    : (releases("?per_page=100") ?? []).find(
+        (item) => item.tag_name?.startsWith(TAG) && !item.draft && !item.prerelease,
+      );
   if (!release?.tag_name) {
     throw new Refusal(
       version
@@ -325,7 +339,7 @@ export function findRelease(version) {
         : `No release of wizards.bot was found at https://github.com/${REPO}/releases.`,
     );
   }
-  const found = release.tag_name.replace(/^v/, "");
+  const found = release.tag_name.slice(TAG.length);
   const name = `wizards-bot-${found}.tgz`;
   const asset = (release.assets || []).find((item) => item.name === name);
   if (!asset) {

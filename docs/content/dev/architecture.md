@@ -251,7 +251,7 @@ client’s name.
 
 ## Work mode
 
-Work’s chats run on the team’s Bot Server (wizards.bot, a home of `engenty/wizards-bot`), not in
+Work’s chats run on the team’s Bot Server (wizards.bot, a home of `apps/bot`), not in
 the runtime. The studio shows that server’s own page in a frame (`apps/web/src/studio/work/TeamHome.tsx`).
 The runtime only finds the server and signs the person in (`routes/work.ts`):
 

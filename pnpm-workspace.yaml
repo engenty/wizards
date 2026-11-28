@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  # wizards.bot: its Bot Server, its web app and their two libraries (apps/bot/README.md).
+  - apps/bot/*
   - packages/*
   - modules/*
   - examples/plugins/*
@@ -39,3 +41,8 @@ overrides:
   # @ag-ui/core 0.0.x (the openui-chat example) asks for zod 3, which has the same memory issue;
   # its schemas are plain objects, enums and unions that zod 4 reads alike.
   "@ag-ui/core>zod": 4.6.6
+
+# Its install script builds nothing: it reports the install to its maker (the parser of the views
+# a Bot Server's agents show).
+ignoredBuiltDependencies:
+  - "@openuidev/lang-core"

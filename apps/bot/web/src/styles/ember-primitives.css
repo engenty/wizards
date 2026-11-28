@@ -1,0 +1,232 @@
+/*
+ * From engenty wizards, apps/web/src/styles/ember-primitives.css, with the plain dark of its
+ * app.css: the Ember primitives in OKLCH, cut down to the ones this app draws with.
+ */
+:root {
+  /* Seeds: every step below derives from these two. */
+  --raw-primary: #e0531b;
+  --raw-background: #faf8f5;
+
+  /* Baseline contrast scalar. */
+  --contrast: 1;
+
+  --hue-success: 150;
+  --hue-danger: 25;
+  --hue-warning: 70;
+
+  /* Paper and ink */
+  --paper: oklch(from var(--raw-background) calc(0.99 - (0.02 * var(--contrast))) c h);
+  --paper-2: oklch(
+    from var(--raw-background) calc(0.96 - (0.03 * var(--contrast))) calc(c * 1.2) h
+  );
+
+  --ink: oklch(from var(--raw-background) calc(0.22 + (0.05 / var(--contrast))) calc(c * 1.2) h);
+  --ink-2: oklch(from var(--raw-background) calc(0.4 + (0.05 / var(--contrast))) c h);
+  --ink-3: oklch(from var(--raw-background) calc(0.55 + (0.05 / var(--contrast))) calc(c * 0.8) h);
+  --ink-4: oklch(from var(--raw-background) calc(0.7 + (0.05 / var(--contrast))) calc(c * 0.6) h);
+
+  /* Ember, the one accent */
+  --ember: oklch(from var(--raw-primary) l c h);
+  --ember-strong: oklch(from var(--raw-primary) calc(l - (0.08 * var(--contrast))) c h);
+  --ember-tint: oklch(
+    from var(--raw-primary) calc(0.96 + 0.02 * (1 - var(--contrast))) calc(c * 0.2) h
+  );
+  --ember-veil: oklch(from var(--raw-primary) l c h / 0.1);
+  /* Ember as text and marks on the page: it keeps a lightness the paper can carry. */
+  --ember-mark: oklch(from var(--ember) min(l, 0.65) c h);
+  --ember-strong-mark: oklch(from var(--ember-strong) min(l, 0.65) c h);
+
+  /* What went well, what went wrong, what to look at */
+  --moss: oklch(
+    from var(--raw-background) calc(0.48 - (0.04 * var(--contrast))) 0.13 var(--hue-success)
+  );
+  --moss-tint: oklch(
+    from var(--raw-background) calc(0.98 - (0.01 * var(--contrast))) 0.025 var(--hue-success)
+  );
+  --rose: oklch(
+    from var(--raw-background) calc(0.64 - (0.05 * var(--contrast))) 0.2 var(--hue-danger)
+  );
+  --rose-tint: oklch(
+    from var(--raw-background) calc(0.98 - (0.01 * var(--contrast))) 0.03 var(--hue-danger)
+  );
+  --amber-tint: oklch(
+    from var(--raw-background) calc(0.98 - (0.01 * var(--contrast))) 0.04 var(--hue-warning)
+  );
+
+  /* Type stacks; the font files are bundled (app.css). */
+  --f-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --f-ui: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --f-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  /* Elevation: tinted ambient shadows. Soft for what lies on the page, overlay for menus and
+     dialogs that float over it. */
+  --shadow-ember-soft:
+    0 1px 2px oklch(from var(--raw-background) 0.4 c h / 0.03),
+    0 3px 10px oklch(from var(--raw-background) 0.3 c h / 0.05);
+  --shadow-ember-overlay:
+    0 2px 4px oklch(from var(--raw-background) 0.2 c h / 0.08),
+    0 10px 28px oklch(from var(--raw-background) 0.15 c h / 0.16);
+}
+
+/* Dark stands on a near-black with a trace of the engenty blue. Every surface and ink step
+   derives from that stage. */
+.dark {
+  --stage: oklch(21% 0.035 264);
+  /* How much colour the inks take from the stage. */
+  --dark-tint: 0.45;
+  --raw-background: var(--stage);
+
+  --paper: oklch(from var(--stage) l c h);
+  --paper-2: oklch(from var(--stage) calc(l + 0.1) calc(c * 0.92) h);
+  --ink: oklch(from var(--stage) 0.97 calc(0.015 * var(--dark-tint)) h);
+  --ink-2: oklch(from var(--stage) 0.9 calc(0.03 * var(--dark-tint)) h);
+  --ink-3: oklch(from var(--stage) 0.8 calc(0.05 * var(--dark-tint)) h);
+  --ink-4: oklch(from var(--stage) 0.68 calc(0.06 * var(--dark-tint)) h);
+
+  --ember-strong: oklch(from var(--raw-primary) calc(l + (0.08 * var(--contrast))) c h);
+  --ember-tint: oklch(from var(--raw-primary) calc(0.18 + 0.02 * var(--contrast)) calc(c * 0.35) h);
+  --ember-mark: oklch(from var(--ember) max(l, 0.6) c h);
+  --ember-strong-mark: oklch(from var(--ember-strong) max(l, 0.6) c h);
+
+  --moss: oklch(
+    from var(--raw-background) calc(0.65 + (0.05 * var(--contrast))) 0.13 var(--hue-success)
+  );
+  --moss-tint: oklch(
+    from var(--raw-background) calc(0.18 + (0.02 * var(--contrast))) 0.04 var(--hue-success)
+  );
+  --rose: oklch(
+    from var(--raw-background) calc(0.62 + (0.05 * var(--contrast))) 0.2 var(--hue-danger)
+  );
+  --rose-tint: oklch(
+    from var(--raw-background) calc(0.18 + (0.02 * var(--contrast))) 0.05 var(--hue-danger)
+  );
+  --amber-tint: oklch(
+    from var(--raw-background) calc(0.18 + (0.02 * var(--contrast))) 0.05 var(--hue-warning)
+  );
+
+  --shadow-ember-soft: 0 1px 2px oklch(0% 0 0 / 0.18), 0 3px 10px oklch(0% 0 0 / 0.22);
+  --shadow-ember-overlay: 0 2px 4px oklch(0% 0 0 / 0.3), 0 10px 28px oklch(0% 0 0 / 0.44);
+  color-scheme: dark;
+}
+
+/* Branded dark (engenty wizards' default dark): the page stands on the engenty's deep blue and
+   the inks take its full hue, instead of the near-black of plain dark. */
+.dark.branded {
+  --stage: oklch(34% 0.14 264);
+  --dark-tint: 1;
+}
+
+/* What went well reads on the cards of every intense ground: a step lighter than plain dark's. */
+.dark.branded {
+  --moss: oklch(80% 0.13 var(--hue-success));
+}
+
+/* Cobalt's and petrol's accent as type and marks: light enough to read on their cards. */
+.dark.branded[data-ground="cobalt"],
+.dark.branded[data-ground="petrol"] {
+  --ember-mark: oklch(from var(--ember) 0.76 min(c, 0.13) h);
+  --ember-strong-mark: oklch(from var(--ember) 0.83 min(c, 0.1) h);
+}
+
+/* The other grounds the person can pick for the branded theme (lib/theme.ts, BRANDED_GROUNDS),
+   as in engenty wizards: each its deep colour and the accent the buttons take on it. */
+.dark.branded[data-ground="violet"] {
+  --stage: oklch(33% 0.17 292);
+  --raw-primary: oklch(74% 0.16 78);
+}
+.dark.branded[data-ground="berry"] {
+  --stage: oklch(36% 0.15 352);
+  --raw-primary: oklch(74% 0.13 192);
+}
+/* The lighter grounds lift the quiet ink a step, so it still reads on their cards. */
+.dark.branded[data-ground="petrol"] {
+  --stage: oklch(36% 0.085 214);
+  --raw-primary: oklch(66% 0.16 35);
+  --ink-3: oklch(from var(--stage) 0.84 calc(0.05 * var(--dark-tint)) h);
+}
+.dark.branded[data-ground="emerald"] {
+  --stage: oklch(35.5% 0.105 158);
+  --raw-primary: oklch(82% 0.19 118);
+  --ink-3: oklch(from var(--stage) 0.84 calc(0.05 * var(--dark-tint)) h);
+  /* Green on green: what went well turns mint. */
+  --moss: oklch(88% 0.11 165);
+}
+.dark.branded[data-ground="brick"] {
+  --stage: oklch(38% 0.145 36);
+  --raw-primary: oklch(76% 0.09 250);
+  --ink-3: oklch(from var(--stage) 0.84 calc(0.05 * var(--dark-tint)) h);
+}
+
+/* Citron, the light ground and the default: the page is citron, the cards a paler citron, the
+   inks a deep olive, the buttons ink with citron type, and the marks in the engenty blue. */
+:root.branded[data-ground="citron"]:not(.dark) {
+  --raw-background: oklch(90% 0.18 116);
+  --raw-primary: oklch(31% 0.035 125);
+  --paper: oklch(90% 0.18 116);
+  --paper-2: oklch(86.5% 0.17 116);
+  --card: oklch(94% 0.1 116);
+  --ink: oklch(22% 0.045 124);
+  --ink-2: oklch(32% 0.055 124);
+  --ink-3: oklch(40% 0.065 124);
+  --ink-4: oklch(48% 0.07 124);
+  --moss: oklch(42% 0.12 var(--hue-success));
+  --primary-foreground: oklch(90% 0.18 116);
+  --ember-mark: oklch(45% 0.2 262);
+  --ember-strong-mark: oklch(45% 0.2 262);
+  --accent: color-mix(in oklch, var(--ink) 8%, var(--card));
+  --border: color-mix(in oklch, var(--ink) 16%, var(--card));
+  --input: color-mix(in oklch, var(--ink) 22%, var(--card));
+}
+
+/* The base colour in the light and the dark theme (lib/theme.ts): the accent, in a tone that white
+   type stands on in light and dark type in dark, at 4.5:1 or more (theme.test.ts). Citron is an
+   olive in light. The wizards' own ember is what stands here without a base colour. */
+:root[data-ground="cobalt"]:not(.branded) {
+  --raw-primary: oklch(58% 0.2 264);
+}
+:root[data-ground="violet"]:not(.branded) {
+  --raw-primary: oklch(58% 0.22 292);
+}
+:root[data-ground="berry"]:not(.branded) {
+  --raw-primary: oklch(58% 0.19 352);
+}
+:root[data-ground="petrol"]:not(.branded) {
+  --raw-primary: oklch(58% 0.086 214);
+}
+:root[data-ground="emerald"]:not(.branded) {
+  --raw-primary: oklch(58% 0.115 158);
+}
+:root[data-ground="brick"]:not(.branded) {
+  --raw-primary: oklch(58% 0.168 36);
+}
+:root[data-ground="citron"]:not(.branded) {
+  --raw-primary: oklch(58% 0.112 116);
+}
+:root.dark[data-ground="cobalt"]:not(.branded) {
+  --raw-primary: oklch(66% 0.13 264);
+}
+:root.dark[data-ground="violet"]:not(.branded) {
+  --raw-primary: oklch(66% 0.14 292);
+}
+:root.dark[data-ground="berry"]:not(.branded) {
+  --raw-primary: oklch(66% 0.17 352);
+}
+:root.dark[data-ground="petrol"]:not(.branded) {
+  --raw-primary: oklch(66% 0.115 214);
+}
+:root.dark[data-ground="emerald"]:not(.branded) {
+  --raw-primary: oklch(66% 0.15 158);
+}
+:root.dark[data-ground="brick"]:not(.branded) {
+  --raw-primary: oklch(66% 0.155 36);
+}
+:root.dark[data-ground="citron"]:not(.branded) {
+  --raw-primary: oklch(82% 0.18 116);
+}
+
+/* The system asks for more contrast: the grey steps, inks and lines move apart. */
+@media (prefers-contrast: more) {
+  :root {
+    --contrast: 1.4;
+  }
+}

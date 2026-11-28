@@ -22,14 +22,18 @@ function resolveCliff() {
 /** Runs git-cliff with the given arguments and returns what it prints. */
 export function cliff(args) {
   CLIFF = CLIFF ?? resolveCliff();
-  return execFileSync(CLIFF[0], [...CLIFF.slice(1), "--config", "cliff.toml", ...args], {
-    cwd: root,
-    encoding: "utf8",
-    // `--context` is the structured JSON of every commit: far past the 1 MB default.
-    maxBuffer: 256 * 1024 * 1024,
-    // git-cliff logs to stderr; only its errors are worth a line here.
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  return execFileSync(
+    CLIFF[0],
+    [...CLIFF.slice(1), "--config", "cliff.toml", "--exclude-path", "apps/bot/**", ...args],
+    {
+      cwd: root,
+      encoding: "utf8",
+      // `--context` is the structured JSON of every commit: far past the 1 MB default.
+      maxBuffer: 256 * 1024 * 1024,
+      // git-cliff logs to stderr; only its errors are worth a line here.
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
 }
 
 /** git-cliff's context: every release with its commits, the newest first. */

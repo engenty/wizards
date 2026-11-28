@@ -88,6 +88,11 @@ jobs:
         if: matrix.check == 'typecheck'
         run: pnpm mit-deps:check
 
+      # wizards.bot (apps/bot) reads the libraries as they are built: their dist, not their source.
+      - name: The libraries the bot reads
+        if: matrix.check == 'typecheck'
+        run: pnpm --filter "@wizards-bot/server^..." --filter "@wizards-bot/web^..." build
+
       # The docs site is type-checked in its own check, where its packages are installed.
       - name: Typecheck
         if: matrix.check == 'typecheck'
@@ -108,7 +113,7 @@ jobs:
         run: pnpm --filter @engenty/wizards-docs typecheck && pnpm build:docs
 
   # Whether the runtime's tests have anything to check. Only a pull request that touches nothing
-  # but the docs, the studio, the portal or texts skips them, and a release's own files on a
+  # but the docs, the studio, the portal, wizards.bot or texts skips them, and a release's own files on a
   # release branch; main and a tag run everything. What they read of those places counts.
   changes:
     if: >-
@@ -118,6 +123,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       runtime: ${{ steps.files.outputs.runtime }}
+      bot-image: ${{ steps.files.outputs.bot-image }}
     steps:
       # A pull request is checked out as its merge into main: the first parent is main.
       - uses: actions/checkout@v7
@@ -129,19 +135,25 @@ jobs:
           BRANCH: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          skip='^(apps/(docs|portal|web)/|docs/|[A-Z]+\.md$)'
+          skip='^(apps/(bot|docs|portal|web)/|docs/|[A-Z]+\.md$)'
           read='^(apps/docs/public/schema|apps/web/public/install\.sh$|apps/web/src/dev/(view-lab-sample|data-shape)|docs/content/dev/wizard-format)'
           case "$BRANCH" in
             release/v*) skip="$skip|^(package\.json|plugin/plugin\.json|plugin/\.claude-plugin/plugin\.json)$" ;;
           esac
           runtime=true
+          bot_image=false
           if [ "$EVENT" = pull_request ]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
             if ! grep -qvE "$skip" <<< "$files" && ! grep -qE "$read" <<< "$files"; then
               runtime=false
             fi
+            # What wizards.bot's image is made of, apart from the code it runs.
+            if grep -qE '^(apps/bot/(Dockerfile|scripts/pack\.mjs|package\.json)|pnpm-lock\.yaml$)' <<< "$files"; then
+              bot_image=true
+            fi
           fi
           echo "runtime=$runtime" | tee -a "$GITHUB_OUTPUT"
+          echo "bot-image=$bot_image" | tee -a "$GITHUB_OUTPUT"
 
   # The runtime's tests, split over runners by how long each file takes
   # (apps/runtime/vitest.config.ts).
@@ -178,12 +190,12 @@ jobs:
       - name: Test
         run: pnpm --filter @engenty/wizards-runtime exec vitest run --shard=${{ matrix.part }}/6
 
-  # The studio's, the portal's and the packages' tests: seconds.
+  # The studio's, the portal's, wizards.bot's and the packages' tests: a few minutes.
   other-tests:
     name: other tests
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -197,8 +209,44 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --filter "!@engenty/wizards-docs"
 
+      # wizards.bot (apps/bot) reads the libraries as they are built.
+      - name: The libraries the bot reads
+        run: pnpm --filter "@wizards-bot/server^..." --filter "@wizards-bot/web^..." build
+
       - name: Test
         run: pnpm -r --filter "!@engenty/wizards-runtime" test
+
+  # wizards.bot's image, built and started where a pull request changes how it is made. Released
+  # images are built by bot-release.yml.
+  bot-image:
+    name: bot image
+    needs: changes
+    if: needs.changes.outputs.bot-image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/bot/Dockerfile
+          load: true
+          tags: wizards-bot:check
+          cache-from: type=gha,scope=wizards-bot
+
+      - name: The Bot Server answers
+        run: |
+          docker run -d --name bot -p 4747:4747 -e OLLAMA_HOST=http://127.0.0.1:9 wizards-bot:check
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4747/health && exit 0
+            sleep 1
+          done
+          docker logs bot
+          echo "::error::The Bot Server of the image does not answer on /health"
+          exit 1
 
   # One check for all tests, under the name main's rules ask for.
   tests:

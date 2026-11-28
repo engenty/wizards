@@ -4,7 +4,7 @@
 # repository's settings (Code security → Dependabot security updates) and are not limited here.
 version: 2
 updates:
-  # The pnpm workspace: one lockfile at the root for apps/*, packages/*, modules/* and examples.
+  # The pnpm workspace: one lockfile at the root for apps/*, apps/bot/*, packages/*, modules/* and examples.
   - package-ecosystem: npm
     directory: /
     schedule:

@@ -1,0 +1,13 @@
+# Only what apps/bot/Dockerfile copies.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages
+!apps/bot
+apps/bot/ios
+apps/bot/mac
+**/node_modules
+**/dist
+**/.turbo
