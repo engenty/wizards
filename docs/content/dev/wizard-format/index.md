@@ -1,69 +1,211 @@
 ---
 title: The wizard format
-description: A wizard as one JSON document, what its keys mean, and where each part is described.
-version: 0.19.1
+description: A wizard in version 0.3.0 of the format, a file and one TypeScript function per step, what the file holds and how a run moves.
+version: 0.22.1
 ---
 
-A wizard is one JSON document, its **definition**. The studio exports it as a `.wizard` file
-and imports one back. You can write either by hand or with a tool, check it in your editor
-against its [JSON Schema](#json-schema), and check it completely with `wizards validate`.
+A wizard is a **file**, `wizard.json`, and a folder of **step files**, `steps/<id>.ts`. The file
+says what the wizard needs and may reach, what it asks first and gives back, and how its steps
+connect. A step file is one function that computes and asks. That is version 0.3.0 of the format,
+and every new wizard is written in it.
 
-The wizard format is open. The code that defines a wizard, checks it and packs it as a `.wizard`
-file is under the [MIT licence](https://github.com/engenty/wizards/blob/main/packages/shared/LICENSE-MIT),
-so any tool may read, write and run wizards. [Licensing](../licensing.md) lists the files.
+```text
+offer/
+├── wizard.json        requires, connections, input, output, start, edges, limits
+└── steps/
+    ├── offer.ts       one function per step, always the same interface
+    ├── legal.ts
+    └── check.ts
+```
 
-## The definition
+The format is open. The engine that runs it, `packages/kernel`, is under the
+[MIT licence](https://github.com/engenty/wizards/blob/main/packages/kernel/LICENSE), and so is
+the code that reads and packs a wizard, so any tool may read, write and run wizards.
+[Licensing](../licensing.md) lists the files. The kernel’s
+[examples](https://github.com/engenty/wizards/tree/main/packages/kernel/examples) are two
+complete wizards: `offer`, with a loop, three roles and evals, and `mail`, with a connection that
+asks the user before it sends.
+
+## The file
 
 ```json
 {
-  "$schema": "https://engenty.ai/schema/v1/wizard.json",
-  "version": 1,
-  "title": "Create an invoice",
-  "description": "A finished invoice from a few details.",
+  "$schema": "https://engenty.ai/schema/v0.3.0/wizard.json",
+  "version": "0.3.0",
+  "title": "Offer",
+  "description": "From a customer’s request to a signed offer.",
   "avatar": "round",
   "lang": "en",
-  "steps": [ … ]
+  "requires": { "models": ["standard"], "roles": { "legal": "Legal" } },
+  "input": {
+    "fields": [
+      { "id": "customer", "label": "Customer", "kind": "text", "required": true },
+      { "id": "budget", "label": "Budget", "kind": "number" }
+    ]
+  },
+  "start": "offer",
+  "edges": {
+    "offer": ["check", "legal", "offer"],
+    "legal": ["check", "offer"],
+    "check": ["end", "offer"]
+  },
+  "limits": { "legal": 3, "check": 3 },
+  "output": { "offer": "offer.text", "price": "offer.price" }
 }
 ```
 
 | Key | What it holds |
 |---|---|
-| `version` | The version of the format, `1`. See [Version](#version) |
+| `version` | `"0.3.0"`. See [Version](#version) |
 | `title` | What people get, short. See [Title, description and intro](#title-description-and-intro) |
 | `description` | One sentence about the wizard |
+| `intro` | One sentence in the wizard’s voice, on the first page above the first question |
 | `avatar` | The engenty shown to people. See [The avatar](#the-avatar) |
-| `costume` | A Halloween costume the avatar wears. See [The avatar](#the-avatar) |
-| `intro` | One sentence in the wizard’s voice, in the chat |
 | `lang` | The language the wizard speaks, as a two-letter code. See [Languages](#languages) |
+| `requires` | What a run may use: model classes, tools, roles, hosts, other wizards. See [What a wizard may reach](#what-a-wizard-may-reach) |
+| `connections` | Each connection by its kind, with the actions the wizard uses. See [Lists and connections](./lists-and-connections.md) |
 | `lists` | Tables the wizard keeps between runs. See [Lists and connections](./lists-and-connections.md) |
-| `connections` | Accounts the person connects during a run. See [Lists and connections](./lists-and-connections.md) |
-| `data` | A SQL database the runtime keeps for the wizard, per person or shared. See [A wizard’s own data](./data.md) |
-| `requires` | What a run needs, filled in from the steps. See [What a wizard needs](#what-a-wizard-needs) |
-| `themes` | The space’s themes the wizard offers, in order. See [Themes](./themes.md) |
-| `label` | What tells its runs apart. See [Runs that last days](./runs-that-last.md#a-runs-label) |
-| `steps` | What the run does, from top to bottom |
+| `input` | What a caller sends, or the person fills in on the first page: `fields`, and `title`, `description`, `cta` for that page. See [Forms and fields](./forms-and-fields.md) |
+| `start` | The step a run begins with |
+| `edges` | Every way each step may go. See [Ways and loops](./branches.md) |
+| `limits` | How often a step may be reached in one run, by step. 10 when a step has none |
+| `output` | What a finished run gives back: a name, and where it is read from, `<step>.<path>` |
+| `result` | The last page: `title`, `message` and `downloads`. See [Review and result](./review-and-result.md) |
 
-## JSON Schema
+Nothing about a single step is in the file. What a step does is in its step file.
 
-| For | Schema |
+## A step
+
+Every step file exports one function, with the same interface for every step:
+
+```ts
+export default async function (run, ask) {
+  const review = await ask({ type: "review", role: "legal", show: ["offer"], approve: true, timeout: "3d" });
+  return { value: review, to: review.approved ? "check" : "offer" };
+}
+```
+
+- **`run`** is the run, to read and never to change:
+
+  | | |
+  |---|---|
+  | `run.input` | What the run was given, by field id |
+  | `run.today` | The day, as `2026-11-28` |
+  | `run.steps.<id>` | The latest value of each step that returned |
+  | `run.last` | The step before: `{ step, value, to }` |
+  | `run.count("<id>")` | How often a step was reached in this run, this time included |
+
+- **`ask(spec)`** is the only way to do anything. It returns the answer. Someone answers it: a
+  person, a model, a tool, a signal or the clock. See [What a step asks](#what-a-step-asks).
+- **`return { value, to }`**: `value` is what later steps read as `run.steps.<id>`. `to` is one of
+  the step’s ways in `edges`; left out, the first way is taken. `"end"` ends the run.
+
+A step file may import other files of the wizard’s own workspace, and nothing else: no Node
+modules, no packages, no network and no timers. Texts are built in code, with template strings
+such as `` `Write an offer for ${run.input.customer}.` ``. The host still fills three kinds of
+placeholder in an ask’s texts: `{{brand.…}}`, `{{facts.…}}` and `{{lists.…}}`.
+
+## What a step asks
+
+An ask is what a step of version 0.2.0 was, as an object: the same keys, without `id`, `title`
+and `next`. The pages under Steps describe each one.
+
+| `type` | Answered by | Answers | Page |
+|---|---|---|---|
+| `form` | A person | The values of its `fields` | [Forms and fields](./forms-and-fields.md) |
+| `review` | A person | `{ approved, note }` with `approve: true`; what they changed with `edit` | [Review and result](./review-and-result.md) |
+| `agent` | A model, with tools | Its text, or the keys of its `fields` | [Agent steps](./agent-steps.md) |
+| `decision` | A model, in one cheap call | Yes or no, a choice or a score | [Agent steps](./agent-steps.md#decisions) |
+| `tool` | One action, with no model: `call: "<connection>.<action>"` and `input` | What the action returned | [Agent steps](./agent-steps.md#tool-steps) |
+| `generate` | The class for that kind of thing | An image, a video, a voice-over, a document or a dashboard | [Images, video and documents](./generate-steps.md) |
+| `surface`, `widget` | A view the person sees | What they did there | [Views and widgets](./views-and-widgets.md) |
+| `motion-graphics` | A video made as code | The video | [Motion graphics](./motion-graphics-steps.md) |
+| `wait` | The clock or a signal: `timeout`, `signal`, `key` | `{ came }` or `{ timedOut }` | [Runs that last days](./runs-that-last.md) |
+| `brand` | The host, with no model | The space’s brand: name, about, colours, fonts, facts | [Lists and connections](./lists-and-connections.md#what-the-host-keeps) |
+| `file` | The host, with no model: `path` | A file of the wizard’s own, as text; a `.json` file as its data | [Lists and connections](./lists-and-connections.md#what-the-host-keeps) |
+| `list` | The host, with no model: `list` with `query` or `row` | The rows that match, or the row written | [Lists and connections](./lists-and-connections.md#lists) |
+| `wizard` | A run of another wizard: `wizard` and `input` | That run’s output | [Another wizard](#another-wizard) |
+
+`timeout` works on every ask: once it has passed, the answer is `{ timedOut: true }`. A form or a
+review is answered by the person who runs the wizard, role `user`, unless `role` names someone
+else: `operator` or one of the roles in `requires.roles`.
+
+### Which ask for a task
+
+| The task | The ask | Why |
+|---|---|---|
+| A sum, a date, a rule, a reference number | None: plain code in the step | The same every run, at no cost |
+| Research, write, read files, work in a service | `agent` with `tools` | A model plans its own tool calls |
+| Fetch data a later step shows unchanged, or write as the space through a connection | `tool` | No model: the same call every run |
+| Choose a way: yes or no, one of a few options, a level | `decision`, or code over earlier values | One fast, cheap call, or none |
+| An image, a video, a voice-over, a document or a dashboard | `generate` | Made by the class for that kind of thing |
+
+## How a run moves
+
+A run is a cursor and rows. The cursor is the step it stands in. Every ask is a row, and every
+step that returned is a row with its value and its way.
+
+- When an ask waits for a person, nothing runs and nothing is kept in memory. When the answer
+  comes, the step runs again **from its top**, and `ask` gives the answers it already has back at
+  once. So a step may run more than once: it should do nothing but compute and ask.
+- A step that returns moves the cursor to its `to`. A way that is not in `edges` fails the run,
+  and so does a step reached more often than its limit.
+- A run can be paused, resumed and stopped, and the studio can take it back to an earlier step.
+  The rows of what is taken back are dropped.
+
+## What a wizard may reach
+
+Steps are code, so what they will ask for cannot be read from them. The file declares it:
+
+```json
+"requires": {
+  "models": ["standard"],
+  "tools": ["http.request"],
+  "roles": { "legal": "Legal" },
+  "hosts": ["api.example.com"],
+  "wizards": ["offer"]
+},
+"connections": {
+  "gmail": { "search_threads": "allow", "read_thread": "allow", "send": "ask" }
+}
+```
+
+| `requires` key | What it lists |
 |---|---|
-| A definition | [`https://engenty.ai/schema/v1/wizard.json`](https://engenty.ai/schema/v1/wizard.json) |
-| `wizard.json` in a `.wizard` file | [`https://engenty.ai/schema/v1/wizard-package.json`](https://engenty.ai/schema/v1/wizard-package.json) |
+| `models` | The model classes an ask may name |
+| `tools` | Tools that are not a connection’s: the sandbox, the browser, a plugin’s, the wizard’s own |
+| `roles` | Roles beyond `user` and `operator`: an id and a title |
+| `hosts` | The hosts the HTTP tool may reach |
+| `wizards` | The wizards a step may ask |
 
-Put the address under `"$schema"`, as in the example above. Editors such as VS Code then
-complete keys and mark mistakes as you type. [JSON Schema and validation](./validate.md) says
-what the schema checks and what only `wizards validate` can.
+- An ask that names a model class, tool, role, host, wizard or connection action the file does
+  not list fails. An ask narrows the file for itself: `tools: ["gmail.read_thread"]`.
+- An action set to `ask` first asks the user, as a row of its own. Nothing is done before the
+  answer, and a no fails the action.
+- The grant is made from the file when a run starts and kept on the run. A later edit of the
+  file does not widen a run that is open.
+- A runtime that lacks something the file requires does not start the wizard, and says what is
+  missing.
+- The file names kinds of connection, never accounts. Whose account it is, is bound where the
+  wizard is installed.
+
+## Another wizard
+
+A step can ask another wizard: `ask({ type: "wizard", wizard: "offer", input })`. A run of it
+starts, and when that run is done its output is the answer; when it fails or is stopped, the ask
+fails. Its own asks are answered in that run. Pausing, stopping or asking again the step that
+asked does the same to that run. Wizards ask wizards at most five deep, and only those in
+`requires.wizards`.
 
 ## Title, description and intro
 
 | Key | Where people read it | How to write it |
 |---|---|---|
 | `title` | On the wizard’s page, in its chat, in the link preview, in the studio and the marketplace, and in AI apps over MCP | What people get, in a few words: “Create an invoice” |
-| `description` | Under the title, as the chat’s first line and in the link preview. AI apps read it to pick the wizard | One sentence on what comes out |
-| `intro` | In the chat, after the description | One sentence in the wizard’s own voice: “Show me your fridge.” |
+| `description` | Under the title and in the link preview. AI apps read it to pick the wizard | One sentence on what comes out |
+| `intro` | On the first page, above the first question | One sentence in the wizard’s own voice: “Show me your fridge.” |
 
-`title` is required. `description` may be empty and `intro` left out. All three are written in
-the wizard’s language and translated with it. See [Languages](#languages).
+`title` is required. All three are written in the wizard’s language.
 
 ## The avatar
 
@@ -75,9 +217,6 @@ chat and calls, and in the studio’s and marketplace’s lists. It is one of te
 
 The list is fixed. Any other value is an error in the JSON Schema and in `wizards validate`, and
 a wizard cannot bring a picture of its own. Each shape has its own colour.
-
-`costume` dresses the avatar up for Halloween: `witch`, `devil`, `bat` or `pumpkin`. Leave it out
-and the avatar wears none.
 
 Every shape is in [`assets/engenty/`](https://github.com/engenty/wizards/tree/main/assets/engenty)
 as a 512 × 512 PNG on a transparent ground. Seven of them also come wearing Goose’s flight
@@ -91,175 +230,32 @@ engenty figures © Thru The Heart Creative GmbH - Matthias Platzer, CC BY 4.0, e
 Using a figure or the name engenty as your own brand, logo or mascot needs permission. See
 [TRADEMARKS.md](https://github.com/engenty/wizards/blob/main/TRADEMARKS.md).
 
-## Themes
-
-`themes` names the looks the wizard offers, in order: ids of the space’s themes, or the built-in
-`brand`, `host` and `default`. Without it the wizard wears its space’s brand. A theme holds
-colours, fonts, shape and effects, values only. See [Themes](./themes.md).
-
 ## Languages
 
-A definition is written in one language, and `lang` names it. Any real language works: `en`,
-`de`, `it`, `fr` and so on. It sets the runner’s own words and how numbers and dates are written.
-The schema checks the shape of the code. `wizards validate` and the studio check that it names a
-real language. Without `lang`, the language is read from the wizard’s own words, and English is
-the default where they are not clearly German.
-
-People who read another language can read the wizard in theirs. The runner offers their
-language, from the browser or the time zone, and translates the wizard on request. AI steps then
-write in that language too. The translation is kept with the wizard in the space, not in the
-definition. These are never translated:
-
-- ids, branches and their `ask` statements
-- the instructions of AI steps and `{{…}}` placeholders
-- the values of choices: a choice shows a translated label and keeps its value
-
-In the studio, Share → Settings has “Offer a translation”. It turns translation on or off for the
-wizard, and each language can be edited line by line there.
+A wizard is written in one language, and `lang` names it: `en`, `de`, `it`, `fr` and so on. It
+sets the runner’s own words and how numbers and dates are written. People who read another
+language can have the wizard translated, from Share → Settings in the studio. Ids, code and the
+values of choices are never translated.
 
 ## Version
 
-`version` is the version of the format the definition is written in, not of the wizard. It is
-`1`. A definition without it is read as version 1.
+`version` is the version of the format, `"0.3.0"`, not of the wizard. The versions of a wizard
+itself, its drafts and what is published, are kept in the studio.
 
-The format is in beta until 1.0. Until then it can change without a new version. When a change
-affects your wizard, `wizards validate` and the studio name what no longer fits.
+Wizards made before are in version 0.2.0: one JSON document of steps run from top to bottom. A
+runtime loads them only where the switch `version020` is on. In the studio, “Convert” makes a copy
+of such a wizard in version 0.3.0, as a new draft, with notes on what did not carry over. The file
+of version 0.3.0 has no place for a run’s `label`, the wizard’s own database (`data`), `themes`
+and `costume`.
 
-From 1.0 on, the version changes only with a breaking change to the format. The schemas of each
-version stay online in their own folder (`/schema/v1/`, …). An app reads only the versions it
-knows: it refuses a wizard of a newer version instead of running it the wrong way.
-
-The versions of a wizard itself, its drafts and what is published, are kept in the studio, not
-in the definition.
-
-## What a wizard needs
-
-`requires` says what a wizard needs before a run starts. It is filled in from the steps, never
-written by hand: the studio, the architect and the AI clients’ tools write it on every save, and
-`wizards validate` says when a file’s `requires` is not what its steps need.
-
-```json
-"requires": {
-  "models": ["classifier", "standard"],
-  "makers": ["anthropic"],
-  "tools": ["sandbox", "web_search"],
-  "run": ["code"],
-  "sandbox": "shell",
-  "plugins": ["appointments"],
-  "connections": ["mail"],
-  "connectors": ["hubspot"],
-  "features": ["codeSteps", "durableRuns"],
-  "data": "shared",
-  "optional": { "models": ["image"] }
-}
-```
-
-| `requires` key | What it lists |
-|---|---|
-| `models` | The model classes the steps call, decisions and `ask` rules included |
-| `makers` | The makers steps name |
-| `tools` | The built-in tools agent steps list, and the wizard’s own [function tools](./tools-skills-agents.md) (`wizard.<name>`) and [agents](./tools-skills-agents.md#agents) (`agent.<name>`) |
-| `run` | `code` when the wizard has a code step or a function tool |
-| `sandbox` | `shell` when a step works in a sandbox |
-| `plugins` | The plugins whose tools a step lists or a tool step calls |
-| `connections` | The kinds of the wizard’s connections |
-| `connectors` | The connectors the wizard’s connections name |
-| `features` | The switches that must be on: `durableRuns` for a wait step, `codeSteps` for a code step or a function tool |
-| `data` | The wizard’s own database, `person` or `shared`, as `data.scope` says. See [A wizard’s own data](./data.md) |
-| `optional` | Classes only steps on some branches call: a run can go around them |
-| `agents` | Each [agent](./tools-skills-agents.md#agents) the steps use, with the classes it calls and the tools it lists, as its file says |
-
-A runtime that lacks something the wizard needs doesn’t start a run, and says what is missing.
-An import names the plugins the space still needs, and the marketplace doesn’t add a wizard
-whose plugins aren’t installed. Lists are sorted, and empty ones are left out.
-
-## Steps
-
-Every step has an `id`, a `title`, an optional `description` and an optional `next`. Ids are
-letters, digits and `_`, start with a letter and are unique in the wizard. The last step is
-always a `result` step. `metadata` is an object for editors: it is kept as it is, and the run
-never reads it.
-
-A step can also name its `section`, the part of the wizard it belongs to (“Budget”, at most 24
-characters). The progress bar then shows each section once, in the order of the steps, with the
-current one marked. A step without one belongs to the section before it. Steps on different branches
-can share a name, so the bar stays the same whichever way the run goes. The steps of a section
-stand together: “A”, “B”, “A” is an issue.
-
-| Type | What it does | Page |
-|---|---|---|
-| `form` | Asks the person, one to five fields | [Forms and fields](./forms-and-fields.md) |
-| `agent` | An AI step: researches, writes, calls tools | [Agent steps](./agent-steps.md) |
-| `decision` | Answers yes or no, a choice or a score about the run, in one cheap call | [Agent steps](./agent-steps.md#decisions) |
-| `tool` | Calls one tool of a plugin or one action of a connection, with no model | [Agent steps](./agent-steps.md#tool-steps) |
-| `code` | Runs a function from the wizard’s files, with no model | [Agent steps](./agent-steps.md#code-steps) |
-| `generate` | Makes an image, a video, a voice-over, a document or a dashboard | [Images, video and documents](./generate-steps.md) |
-| `surface` | Shows a view built from the surface catalog | [Views and widgets](./views-and-widgets.md) |
-| `widget` | Shows an HTML app from the wizard’s workspace | [Views and widgets](./views-and-widgets.md) |
-| `motion-graphics` | Makes an animated video as code: an explainer, a product spot, a short | [Motion graphics](./motion-graphics-steps.md) |
-| `review` | Shows earlier results to check, change or make again | [Review and result](./review-and-result.md) |
-| `result` | The last page: the message and the downloads | [Review and result](./review-and-result.md) |
-
-### Which step for a task
-
-| The task | The step | Why |
-|---|---|---|
-| Research, write, read files, work in a service | An [agent step](./agent-steps.md) with `tools` | A model plans its own tool calls |
-| Fetch data a later step shows unchanged, or write as the space through a connection | A [`tool` step](./agent-steps.md#tool-steps) | No model: the same call every run, in about a second |
-| Choose a path: yes or no, one of a few options, a level | A [`decision` step](./agent-steps.md#decisions), or an `ask` rule on [`next`](./branches.md) | One fast, cheap call |
-| An image, a video, a voice-over, a document or a dashboard | A [`generate` step](./generate-steps.md) | Made by the class for that kind of thing |
-
-Steps run from top to bottom unless a step’s `next` sends the run elsewhere. See
-[Branches and loops](./branches.md). Steps read what came before through templates such as
-`{{topic}}` and `{{steps.post}}`. See [Templates](./templates.md).
-
-## A complete wizard
-
-```json
-{
-  "version": 1,
-  "title": "X post with an image",
-  "description": "Turns a topic into a finished post with an image.",
-  "avatar": "flame",
-  "lang": "en",
-  "steps": [
-    {
-      "id": "about", "type": "form", "title": "What is it about?",
-      "fields": [
-        { "id": "topic", "label": "Topic or occasion", "kind": "textarea", "required": true },
-        { "id": "tone", "label": "Tone", "kind": "select",
-          "options": ["Casual", "Professional", "Funny"], "default": "Casual" }
-      ]
-    },
-    {
-      "id": "post", "type": "agent", "title": "Write the post", "model": "low",
-      "instructions": "Write a post for X on {{topic}}. Tone: {{tone}}. At most 270 characters.",
-      "tools": [], "output": { "format": "text" }
-    },
-    {
-      "id": "visual", "type": "generate", "title": "Draw the image", "asset": "image",
-      "prompt": "A striking image for this post: {{steps.post}}. No text in the image.",
-      "options": { "aspectRatio": "16:9" }
-    },
-    {
-      "id": "check", "type": "review", "title": "Does this work?",
-      "show": ["post", "visual"], "edit": true, "regenerate": true
-    },
-    {
-      "id": "done", "type": "result", "title": "Ready to post",
-      "deliverables": [
-        { "from": "post", "label": "Post", "formats": ["txt", "md"] },
-        { "from": "visual", "label": "Image", "formats": ["png"] }
-      ]
-    }
-  ]
-}
-```
-
-The studio’s MCP tool `get_authoring_guide` gives an AI client the same format with its rules
-for good wizards.
+The format is in beta until 1.0. Until then it can change; `wizards validate` and the studio name
+what no longer fits. The schemas of each version stay online in their own folder
+(`/schema/v0.3.0/`, `/schema/v1/`).
 
 ## Files and checks
 
 - [The .wizard file](./wizard-file.md): what the zip holds and what the import takes.
 - [JSON Schema and validation](./validate.md): the JSON Schema for your editor and `wizards validate`.
+
+The studio’s MCP tool `get_authoring_guide` gives an AI client the same format with its rules for
+good wizards.

@@ -4,6 +4,8 @@ description: How instructions, prompts and briefs read answers, earlier results,
 version: 0.18.0
 ---
 
+> **Version 0.2.0.** This page describes the templates of version 0.2.0. In a step file of version 0.3.0, texts are built in code, from `run.input`, `run.steps` and `run.today`. The host still fills `{{brand.…}}`, `{{facts.…}}` and `{{lists.…}}` in an ask’s texts.
+
 Instructions, prompts and briefs are templates. `{{…}}` is filled in when the step runs:
 
 ```text

@@ -4,6 +4,8 @@ description: A generate step makes an image, a video, a voice-over, a document o
 version: 0.18.0
 ---
 
+> **In a step file.** A generate is an ask: `await ask({ type: "generate", asset: "image", prompt, options })` gives what it made. The keys below are the ask’s. In the JSON examples, `id`, `title` and `next` are those of a step in version 0.2.0: in a step file the step is the file, and its way is what it returns. Texts such as `{{topic}}` are built in code there, from `run.input` and `run.steps`.
+
 A `generate` step makes one thing, named by `asset`. Its `prompt` is a template. See
 [Templates](./templates.md).
 

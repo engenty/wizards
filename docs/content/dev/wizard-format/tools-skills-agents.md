@@ -4,6 +4,8 @@ description: Function tools, sandbox tools, skills and agents a wizard brings in
 version: 0.18.0
 ---
 
+> **In a step file.** A wizard of version 0.3.0 brings the same tools, skills and agents in its workspace. A step names a tool in an agent ask’s `tools`, and the file lists it in `requires.tools`.
+
 A wizard can bring what its steps work with in its own workspace, under `files/` in the
 `.wizard` file. Its steps use it like the space’s own, and other wizards don’t see it. The
 wizard stays one file: whoever imports it gets its tools and skills with it, and needs no plugin.

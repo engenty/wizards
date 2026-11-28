@@ -4,10 +4,10 @@ import {
   agentStepSchema,
   CONDITION_OPS,
   codeStepSchema,
+  kernelRequiresSchema,
   MAKER_CLASSES,
   MAKERS,
   outputFieldSchema,
-  requiresSchema,
   STEP_CLASSES,
   stepSchema,
   TEXT_CLASSES,
@@ -75,6 +75,9 @@ function guideAgentStep(): string {
   return [guideType("AgentStep"), durable].join("\n");
 }
 
+/** What a step of version 0.3.0 asks that no step type of version 0.2.0 was. */
+const KERNEL_ASKS = ["brand", "file", "list", "wizard"];
+
 /** The keys every step type has (id, title, next, onFail …): described once, not per step. */
 const STEP_BASE = stepSchema.options
   .map((o) => Object.keys(o.shape))
@@ -88,15 +91,14 @@ describe("the format's reference lists", () => {
       [...GUIDE.matchAll(/(?:^ *|Step = \{ )type: "([\w-]+)"/gm)].map((m) => m[1]),
     );
     expect(guide).toEqual(types);
-    // The index lists every type but `wait`, which comes with runs that last days.
-    const docs = firstColumn(doc("index"), "Type");
-    for (const type of types) {
-      expect(
-        docs.includes(type) || allDocs.includes(`"type": "${type}"`),
-        `docs: step type ${type}`,
-      ).toBe(true);
+    // The index lists what a step of version 0.3.0 asks: every step type but the result (the
+    // file's own) and code (the step file is code), and the asks only the kernel has.
+    const docs = firstColumn(doc("index"), "`type`");
+    const asks = [...types.filter((t) => t !== "result" && t !== "code"), ...KERNEL_ASKS];
+    for (const type of asks) {
+      expect(docs.includes(type), `docs: ask ${type}`).toBe(true);
     }
-    expect(docs.filter((t) => !types.includes(t))).toEqual([]);
+    expect(docs.filter((t) => !asks.includes(t))).toEqual([]);
   });
 
   it("an agent step's keys", () => {
@@ -129,7 +131,7 @@ describe("the format's reference lists", () => {
 
   it("what a wizard needs", () => {
     expect(firstColumn(doc("index"), "`requires` key")).toEqual(
-      sorted(Object.keys(requiresSchema.shape)),
+      sorted(Object.keys(kernelRequiresSchema.shape)),
     );
     expect(GUIDE).toContain("requires?:");
   });
@@ -169,6 +171,6 @@ describe("the format's reference lists", () => {
     const ops = sorted(CONDITION_OPS);
     const line = GUIDE.split("\n").find((l) => l.startsWith("// Condition = {"));
     expect(sorted(quoted(line?.match(/op: ([^,]+),/)?.[1] ?? ""))).toEqual(ops);
-    expect(firstColumn(doc("branches"), "`op`")).toEqual(ops);
+    expect(firstColumn(doc("forms-and-fields"), "`op`")).toEqual(ops);
   });
 });

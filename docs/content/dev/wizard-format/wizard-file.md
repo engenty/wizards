@@ -15,6 +15,9 @@ one, imports one back, and `wizards validate` checks one. Its media type is
 create-an-invoice.wizard
 ├── wizard.json                 the manifest, with the definition in it
 └── files/                      the wizard's workspace
+    ├── steps/                  the step files of a wizard in version 0.3.0
+    │   ├── positions.ts
+    │   └── invoice.ts
     ├── invoice/
     │   ├── index.html          a widget step's entry
     │   ├── app.js
@@ -33,6 +36,9 @@ create-an-invoice.wizard
 | `wizard.json` | The manifest. See [The manifest](#the-manifest) |
 | `files/` | The workspace: every file the wizard’s steps name by path |
 | `files/knowledge/` | The space’s Knowledge pages, only when the export was asked for them. See [Knowledge](#knowledge) |
+
+In version 0.3.0 the definition in `wizard.json` holds the file under `kernel`, and each step is
+`files/steps/<id>.ts`.
 
 Only `wizard.json` is required. A wizard without widgets, kits or files has an empty `files/`
 or none.
