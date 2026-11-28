@@ -4,7 +4,7 @@ description: The apps and packages of the engenty/wizards repository, which one 
 version: 0.21.3
 ---
 
-The repository is one pnpm workspace: `apps/*`, `packages/*`, `modules/*` and the examples. It
+The repository is one pnpm workspace: `apps/*`, `apps/bot/*`, `packages/*`, `modules/*` and the examples. It
 has 5 apps and 13 packages. Inside the workspace every package is `private` and linked from the
 workspace. A release publishes some of them to npm and builds the apps that run in the cloud as
 images ([What a release ships](#what-a-release-ships)).
@@ -21,6 +21,7 @@ are in the code.
 | `apps/portal` | `@engenty/wizards-portal` | A team’s host at `<team>.wizards.page`: its public pages, and the client portal under `/portal` | Image |
 | `apps/sandbox` | `@engenty/wizards-sandbox` | The cloud’s sandbox: agentOS in a container of its own, behind a small HTTP API. One VM per run | Image |
 | `apps/docs` | `@engenty/wizards-docs` | This documentation site (Next.js and Fumadocs). Its pages are in `docs/content` | Image |
+| `apps/bot` | `wizards-bot`, `@wizards-bot/*` | wizards.bot: the Bot Server, its web app, the iOS and Mac apps ([wizards.bot](#wizardsbot)) | Its own release: tarball, image, Mac app |
 
 Two folders outside the workspace belong to it too:
 
@@ -98,18 +99,20 @@ A release tag `v<version>` ships every part at the same version (`scripts/npm-pa
 
 ## wizards.bot
 
-wizards.bot ([engenty/wizards-bot](https://github.com/engenty/wizards-bot)) is a repository of
-its own. Its Bot Server runs Work’s chats ([Work mode](./architecture.md#work-mode)). It takes
-packages of this repository from npm, pinned by release version, never from a folder beside it.
+wizards.bot, your own agent, is in `apps/bot`: the Bot Server (`apps/bot/server`), its web app
+(`apps/bot/web`), the iOS and Mac apps, and the two packages only it uses (`apps/bot/protocol`,
+`apps/bot/avatar`). It imports the packages of this repository from the workspace
+(`workspace:*`), so a change to one of them runs the Bot Server’s tests in the same pull request.
+It has a version and releases of its own, tagged `bot-v<version>`: the tarball a computer installs,
+the image `ghcr.io/engenty/wizards-bot` and the Mac app (`.github/workflows/bot-release.yml`).
 
-| wizards.bot app | Imports from npm |
+| wizards.bot app | Imports from this repository |
 |---|---|
-| `@wizards-bot/home`, the Bot Server | `chatviews`, `model-setup`, `model-providers`, `tool-harness`, `search-index`, `decision-model`, `vault`, `plugins`, `browser` |
-| `@wizards-bot/web`, its web app | `chatviews`, `model-setup` |
+| `@wizards-bot/server`, the Bot Server | `chatviews`, `model-setup`, `model-providers`, `tool-harness`, `search-index`, `decision-model`, `vault`, `plugins`, `browser` |
+| `@wizards-bot/web`, its web app | `chatviews`, `model-providers`, `model-setup` |
 
-So one setup for models and one kind of view serve the studio and the Bot Server. A change to one
-of these packages reaches wizards.bot with the next release, once wizards.bot moves up to it. Up to
-v0.21.3 it imports `@engenty/local-models` under that name.
+So one setup for models and one kind of view serve the studio and the Bot Server. The Bot Server
+reads these packages as they are built (`dist`); its release tarball carries them, built, inside.
 
 ## Folders of the runtime
 

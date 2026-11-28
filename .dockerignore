@@ -18,3 +18,5 @@ examples
 # MIT libraries that go to npm on their own (scripts/npm-package.mjs) and that the runtime doesn't
 # use: left out of the image's build context.
 packages/search-libsql
+# wizards.bot has an image of its own (apps/bot/Dockerfile, with its own ignore file).
+apps/bot
