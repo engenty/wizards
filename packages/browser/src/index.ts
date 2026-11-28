@@ -171,7 +171,7 @@ export class AgentPages {
     const pageOrigin = new URL(manager.getPage().url()).origin;
     if (pageOrigin !== origin)
       throw new FillRefused(`The page is on ${pageOrigin}, not ${origin}.`);
-    const field = manager.getLocatorFromRef(ref.replace(/^@/, ""));
+    const field = await manager.getLocatorFromRef(ref.replace(/^@/, ""));
     if (!field) throw new FillRefused(`There is no field ${ref} on the page.`);
     const fieldOrigin = await field.evaluate((el: Element) => el.ownerDocument.location.origin);
     if (fieldOrigin !== origin)

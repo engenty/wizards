@@ -134,9 +134,10 @@ describe("signing in with a saved login", { skip: !installedChrome() }, () => {
           {
             name: "vault_sign_in",
             arguments: {
-              usernameRef: "@e1",
-              passwordRef: "@e2",
-              submitRef: "@e3",
+              // The refs the snapshot of this page gives: @mastra/agent-browser counts every node.
+              usernameRef: "@e4",
+              passwordRef: "@e6",
+              submitRef: "@e7",
               why: "To read the weekly numbers.",
             },
           },

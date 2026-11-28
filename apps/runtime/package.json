@@ -46,7 +46,7 @@
     "@hono/node-server": "^2.1.6",
     "@libsql/client": "^0.18.0",
     "@llamaindex/liteparse": "2.18.0",
-    "@mastra/core": "1.82.0",
+    "@mastra/core": "1.86.0",
     "@mastra/docker": "0.13.0",
     "@mastra/libsql": "1.29.0",
     "@mastra/quickjs": "0.1.5",
