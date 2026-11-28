@@ -32,7 +32,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "tldts": "7.4.24"
+    "tldts": "7.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -32,7 +32,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@mastra/agent-browser": "0.6.0"
+    "@mastra/agent-browser": "0.7.0"
   },
   "peerDependencies": {
     "@mastra/core": ">=1.22.0 <2.0.0",
