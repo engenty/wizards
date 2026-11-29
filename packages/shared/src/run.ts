@@ -1699,6 +1699,11 @@ export interface RunView {
   outputs: Record<string, StepOutput>;
   /** Steps whose outputs the current step shows, with their definitions. */
   shown: ShownStep[];
+  /**
+   * What stands beside the run (the file's `canvas`): the steps it names that left something, in
+   * its order, and the one of them at work now. Missing where the wizard has none.
+   */
+  canvas?: { title?: string; shown: ShownStep[]; working?: string };
   progress: {
     done: number;
     total: number;

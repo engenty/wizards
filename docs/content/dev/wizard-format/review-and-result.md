@@ -66,6 +66,26 @@ take, and it reads only steps that run before the result.
 The run fills it when it reaches the result. An MCP client gets it from `get_run`, the API
 from `GET /api/v1/runs/:id`, as `data` beside the files. Without `data` a run gives its files alone.
 
+## The canvas
+
+A wizard that makes something to look at, such as a film or a document, can show it beside the
+run from the first step on. The file names the steps whose results stand there:
+
+```json
+"canvas": { "title": "Your ad", "show": ["script", "stills", "clips", "film"] }
+```
+
+Where the run has room for two columns, the pages and questions stay on the left and the canvas
+is on the right. It shows each named step from the moment it works, with the pictures it makes
+as they arrive, and then what it left, the latest on top. A review shows what it checks there,
+where it is edited and made again as before, and the result shows its downloads there. On a
+phone, and in a chat, the run is one column as without a canvas.
+
+| Key | What it does |
+|---|---|
+| `title` | The heading of the canvas |
+| `show` | The step ids whose results are shown, at most twelve. A step some runs skip is left out in those runs |
+
 ## What a wizard takes and gives
 
 Nobody writes a wizard’s input or output schema by hand: both come from the definition, as

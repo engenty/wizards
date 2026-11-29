@@ -1681,6 +1681,16 @@ export const kernelFileSchema = z.object({
       downloads: z.array(deliverableSchema).optional(),
     })
     .optional(),
+  /**
+   * What stands beside the run while it goes, on a screen wide enough for two columns: the steps
+   * whose results are shown there, each from the moment it works. Left out, the run is one column.
+   */
+  canvas: z
+    .object({
+      title: z.string().min(1).optional(),
+      show: z.array(kernelStepId).min(1).max(12),
+    })
+    .optional(),
   start: kernelStepId,
   /** The ways of each step. The first is taken when the step names none. */
   edges: z.record(kernelStepId, z.array(way)),
@@ -2184,6 +2194,8 @@ export function kernelIssues(file: KernelFile, paths: readonly string[]): Valida
   for (const [name, from] of Object.entries(file.output ?? {}))
     if (!steps[from.split(".")[0]])
       issues.push({ message: `The output "${name}" reads "${from}", there is no such step.` });
+  for (const id of file.canvas?.show ?? [])
+    if (!steps[id]) issues.push({ message: `The canvas shows "${id}", there is no such step.` });
   for (const of of Object.keys(evalFilesOf(paths)))
     if (of !== "end" && !steps[of])
       issues.push({ message: `evals/${of} judges a step there is none of.` });

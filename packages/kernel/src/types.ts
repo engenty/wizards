@@ -48,6 +48,11 @@ export type WizardFile = {
   };
   /** A finished run's output: a name, and where it is read from as `<step>.<path>`. */
   output?: Record<string, string>;
+  /**
+   * What stands beside the run while it goes: the steps whose results are shown there as they are
+   * made, each as soon as it returned and while it works.
+   */
+  canvas?: { title?: string; show: string[] };
   start: string;
   /** The ways of each step. The first is taken when the step names none. `"end"` ends the run. */
   edges: Record<string, string[]>;

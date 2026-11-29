@@ -3229,6 +3229,28 @@
       },
       "additionalProperties": false
     },
+    "canvas": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "show": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_]*$"
+          }
+        }
+      },
+      "required": [
+        "show"
+      ],
+      "additionalProperties": false
+    },
     "start": {
       "type": "string",
       "pattern": "^[a-z][a-zA-Z0-9_]*$"

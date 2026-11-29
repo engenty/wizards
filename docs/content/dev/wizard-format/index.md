@@ -71,6 +71,7 @@ asks the user before it sends.
 | `limits` | How often a step may be reached in one run, by step. 10 when a step has none |
 | `output` | What a finished run gives back: a name, and where it is read from, `<step>.<path>` |
 | `result` | The last page: `title`, `message` and `downloads`. See [Review and result](./review-and-result.md) |
+| `canvas` | What stands beside the run while it goes: `title`, and `show`, the steps whose results are shown there. See [The canvas](./review-and-result.md#the-canvas) |
 
 Nothing about a single step is in the file. What a step does is in its step file.
 
