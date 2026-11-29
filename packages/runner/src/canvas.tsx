@@ -23,21 +23,22 @@ export function workPictures(view: RunView): string[] {
   return [...new Set(recent.map((ev) => ev.asset).filter((id): id is string => !!id))];
 }
 
-/** The screen has room for the page and the canvas side by side. */
-export function useRoomBeside(): boolean {
-  const query = "(min-width: 1024px)";
-  const [room, setRoom] = useState(() => globalThis.matchMedia?.(query).matches ?? false);
+/**
+ * Whether the runner has room for the page and the canvas side by side, by its own width: a run
+ * in a narrow pane of a wide window is one column. `ref` goes on the runner's outermost element.
+ */
+export function useRoomBeside(): [(element: HTMLElement | null) => void, boolean] {
+  const [element, ref] = useState<HTMLElement | null>(null);
+  const [room, setRoom] = useState(false);
   useEffect(() => {
-    const media = globalThis.matchMedia?.(query);
-    if (!media) {
+    if (!element || typeof ResizeObserver === "undefined") {
       return;
     }
-    const on = () => setRoom(media.matches);
-    on();
-    media.addEventListener("change", on);
-    return () => media.removeEventListener("change", on);
-  }, []);
-  return room;
+    const observer = new ResizeObserver(([entry]) => setRoom(entry.contentRect.width >= 760));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [ref, room];
 }
 
 /** Where on the canvas the page puts the results it shows; null while there is no canvas. */

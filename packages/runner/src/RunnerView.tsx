@@ -1237,7 +1237,7 @@ export function RunnerBody({
   useKeyboardInset();
   const awake = useWakeLock(view?.status === "running" && !view.ask);
   useDoneSignal(view);
-  const room = useRoomBeside();
+  const [measured, room] = useRoomBeside();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   if (run.notFound) {
     return <div className="py-24 text-center text-ink-3">{t("run.notFound")}</div>;
@@ -1256,7 +1256,7 @@ export function RunnerBody({
     view.status === "waiting_input" &&
     view.lists.some((l) => l.def.check);
   // The wizard's canvas stands beside the page, where the screen has room for both.
-  const beside = room && !compact && !wide;
+  const beside = room && !wide;
   // The page is a review or the result: what it shows goes on the canvas.
   let shows = false;
   let body: React.ReactNode = null;
@@ -1306,7 +1306,7 @@ export function RunnerBody({
   }
   const canvas = beside ? canvasOf(view, shows) : null;
   return (
-    <div className="flex min-h-full flex-col">
+    <div ref={measured} className="flex min-h-full flex-col">
       {stickyProgress ? (
         <div className="sticky top-0 z-10">
           <Progress view={view} />
@@ -1318,7 +1318,7 @@ export function RunnerBody({
         className={cn(
           "safe-x kb-tight mx-auto w-full flex-1",
           canvas
-            ? "grid max-w-[1400px] grid-cols-[minmax(0,520px)_minmax(0,1fr)] gap-12 py-10"
+            ? "grid max-w-[1400px] grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-8 py-8"
             : wide
               ? "max-w-[1240px] py-8"
               : compact

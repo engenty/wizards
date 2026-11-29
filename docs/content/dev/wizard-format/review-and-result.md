@@ -75,7 +75,7 @@ run from the first step on. The file names the steps whose results stand there:
 "canvas": { "title": "Your ad", "show": ["script", "stills", "clips", "film"] }
 ```
 
-On a screen wide enough for two columns, the pages and questions stay on the left and the canvas
+Where the run has room for two columns, the pages and questions stay on the left and the canvas
 is on the right. It shows each named step from the moment it works, with the pictures it makes
 as they arrive, and then what it left, the latest on top. A review shows what it checks there,
 where it is edited and made again as before, and the result shows its downloads there. On a
