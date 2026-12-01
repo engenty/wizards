@@ -54,11 +54,11 @@
   },
   "devDependencies": {
     "@libsql/client": "^0.18.0",
-    "@napi-rs/canvas": "1.1.1",
-    "@types/node": "^26.6.6",
+    "@napi-rs/canvas": "1.2.1",
+    "@types/node": "^26.6.11",
     "mammoth": "^1.12.3",
     "pdf-parse": "^2.4.5",
     "typescript": "~7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
