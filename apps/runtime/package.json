@@ -54,7 +54,7 @@
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
     "@napi-rs/canvas": "1.1.1",
-    "@turbodocx/html-to-docx": "^1.23.3",
+    "@turbodocx/html-to-docx": "^1.24.0",
     "acorn": "8.19.0",
     "ai": "7.0.163",
     "aws4fetch": "^1.0.20",
