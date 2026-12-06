@@ -67,7 +67,7 @@
     "ai": "7.0.163",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "lucide-react": "^1.69.0",
     "marked": "^18.1.3",
     "modern-screenshot": "4.7.0",
