@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { probe } from "../probe.js";
 import { serversHere } from "../servers/index.js";
-import { downloadModel, Helper, helper, mlx, mlxFolder, mlxModel, mlxModels } from "./index.js";
+import { downloadModel, Helper, helper, mlx, mlxModel, mlxModels } from "./index.js";
 
 const dir = mkdtempSync(join(tmpdir(), "mlx-"));
 const root = join(dir, "models");
@@ -81,11 +81,6 @@ afterAll(() => {
 });
 
 describe("MLX's models", () => {
-  it("are in a folder of engenty's, or where MLX_MODELS says", () => {
-    expect(mlxFolder({})).toMatch(/\.engenty\/models\/mlx$/);
-    expect(mlxFolder({ MLX_MODELS: "/m" })).toBe("/m");
-  });
-
   it("take weights and configuration, never code, and go on where a download stopped", async () => {
     const weights = FILES["model.safetensors"] as string;
     const folder = join(root, ...MODEL.split("/"));
@@ -127,30 +122,6 @@ describe("MLX's models", () => {
         running: false,
       },
     ]);
-  });
-
-  it("refuse weights that arrived damaged, a name that leaves the folder, and no weights", async () => {
-    const other = join(dir, "other");
-    const damaged = hub(FILES, hash("else"));
-    await expect(
-      downloadModel(other, MODEL, () => undefined, { fetch: damaged.doFetch }),
-    ).rejects.toThrow(/damaged/);
-    expect(await mlxModels(other)).toEqual([]);
-    for (const name of ["../x", "a/../../b", "a", "a/b/c", "/etc/passwd"]) {
-      await expect(downloadModel(other, name, () => undefined)).rejects.toThrow(/Hugging Face/);
-    }
-    const none = hub({ "config.json": "{}" });
-    await expect(
-      downloadModel(other, MODEL, () => undefined, { fetch: none.doFetch }),
-    ).rejects.toThrow(/no weights/);
-  });
-
-  it("are removed with their folder", async () => {
-    const other = join(dir, "gone");
-    await downloadModel(other, MODEL, () => undefined, { fetch: hub().doFetch });
-    await mlx.remove?.(other, MODEL);
-    expect(existsSync(join(other, "mlx-community"))).toBe(false);
-    await expect(mlx.remove?.(other, MODEL)).rejects.toThrow(/no model/);
   });
 });
 

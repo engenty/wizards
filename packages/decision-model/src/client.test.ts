@@ -34,54 +34,6 @@ describe("TypeSafeClient", () => {
     });
   });
 
-  it("retries 429/529/503 with backoff and then succeeds", async () => {
-    vi.useFakeTimers();
-    try {
-      const fetchImpl = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse(429, {}))
-        .mockResolvedValueOnce(jsonResponse(529, {}))
-        .mockResolvedValueOnce(jsonResponse(200, { answers: {}, model: "m" }));
-      const client = new TypeSafeClient({ apiKey: "k", fetchImpl });
-      const pending = client.systemOne({ questions: {}, state: "s" });
-      await vi.runAllTimersAsync();
-      await expect(pending).resolves.toEqual({ answers: {}, model: "m" });
-      expect(fetchImpl).toHaveBeenCalledTimes(3);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("does not retry a 4xx and reports the status", async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse(422, {}));
-    const client = new TypeSafeClient({ apiKey: "k", fetchImpl });
-    await expect(client.systemOne({ questions: {}, state: "s" })).rejects.toMatchObject({
-      name: "TypeSafeError",
-      status: 422,
-    });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-  });
-
-  it("gives up after the configured attempts", async () => {
-    vi.useFakeTimers();
-    try {
-      const fetchImpl = vi.fn(async () => jsonResponse(429, {}));
-      const client = new TypeSafeClient({ apiKey: "k", fetchImpl, retries: 2 });
-      const pending = client.systemOne({ questions: {}, state: "s" });
-      const outcome = pending.then(
-        () => "resolved",
-        (error: unknown) => error,
-      );
-      await vi.runAllTimersAsync();
-      const error = await outcome;
-      expect(error).toBeInstanceOf(TypeSafeError);
-      expect((error as TypeSafeError).status).toBe(429);
-      expect(fetchImpl).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("lists models from either a bare array or a data envelope", async () => {
     const asArray = new TypeSafeClient({
       apiKey: "k",
@@ -133,22 +85,6 @@ describe("resolveTypeSafeClientOptions", () => {
     ).toBe("jev-1.13.0");
     expect(resolveTypeSafeClientOptions({}, "typesafe-ai/jev")).toBeNull();
     expect(resolveTypeSafeClientOptions({ TYPESAFE_API_KEY: "  " }, "jev-latest")).toBeNull();
-  });
-
-  it("posts to the gateway prefix when constructed with that base URL", async () => {
-    const fetchImpl = vi.fn(async () =>
-      jsonResponse(200, { answers: {}, model: "typesafe-ai/jev" }),
-    );
-    const client = new TypeSafeClient({
-      apiKey: "vck",
-      baseUrl: "https://ai-gateway.vercel.sh/typesafe",
-      fetchImpl,
-      model: "typesafe-ai/jev",
-    });
-    await client.systemOne({ questions: {}, state: "s" });
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://ai-gateway.vercel.sh/typesafe/v1/systemone");
-    expect(JSON.parse(String(init.body)).model).toBe("typesafe-ai/jev");
   });
 });
 

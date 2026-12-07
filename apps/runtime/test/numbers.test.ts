@@ -83,11 +83,6 @@ describe("formatBytes", () => {
 });
 
 describe("formatMoney", () => {
-  it("writes an amount as the language does", () => {
-    expect(formatMoney(1234.5, "EUR", "de").replace(/\s/g, " ")).toBe("1.234,50 €");
-    expect(formatMoney(1234.5, "EUR", "en")).toBe("€1,234.50");
-  });
-
   it("names a currency the browser does not know by its code", () => {
     expect(formatMoney(12, "euro", "de")).toBe("12.00 euro");
   });

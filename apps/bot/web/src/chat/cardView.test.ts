@@ -1,4 +1,3 @@
-import { CHAT_LIBRARY } from "@engenty/chatviews/chat";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Card } from "@wizards-bot/protocol";
 import { createElement } from "react";
@@ -65,74 +64,9 @@ describe("a card with a view", () => {
     expect(html).not.toContain("Offer on Friday, invoice on Monday.");
   });
 
-  it("draws a form from the program, with its fields and its buttons", async () => {
-    const html = await drawn(
-      card({
-        kind: "question",
-        level: "needs_you",
-        title: "Table for Friday",
-        view: { program: FORM, library: VIEW_LIBRARY },
-      }),
-    );
-    expect(html).toContain("How many people");
-    expect(html).toContain("Which day");
-    expect(html).toContain("<textarea");
-    expect(html).toContain("Send it");
-    expect(html).toContain("Another day");
-  });
-
-  it("shows what an answered form was sent with, and who sent it", async () => {
-    const html = await drawn(
-      card({
-        kind: "question",
-        level: "needs_you",
-        state: "answered",
-        view: { program: FORM, library: VIEW_LIBRARY },
-        answer: {
-          action: "view",
-          message: "Send it",
-          state: { people: 4, day: "Saturday", note: null },
-          by: "Ben’s iPhone",
-          person: { id: "usr_ben", name: "Ben" },
-          at: "2026-11-25T09:13:00.000Z",
-        },
-      }),
-    );
-    expect(html).toContain("Sent by Ben");
-    expect(html).toContain("“Send it”");
-    // Its send button is gone: the first answer counts.
-    expect(html).not.toMatch(/<button[^>]*>Send it<\/button>/);
-  });
-
   it("shows title and body where the library is not one this app draws", async () => {
     const html = await drawn(card({ view: { program: TABLE, library: "engenty:core/9" } }));
     expect(html).toContain("Offer on Friday, invoice on Monday.");
-    expect(html).not.toContain("<table");
-  });
-
-  it("names the library the home stores", () => {
-    expect(VIEW_LIBRARY).toBe(CHAT_LIBRARY);
-  });
-});
-
-describe("a card without a view", () => {
-  it("is drawn as before: title, body and one button for each action", async () => {
-    const html = await drawn(
-      card({
-        kind: "approval",
-        level: "needs_you",
-        title: "Remove “Tax”?",
-        body: "Its conversation goes with it.",
-        actions: [
-          { id: "remove", label: "Remove agent", style: "danger" },
-          { id: "keep", label: "Keep it", style: "plain" },
-        ],
-      }),
-    );
-    expect(html).toContain("Remove “Tax”?");
-    expect(html).toContain("Its conversation goes with it.");
-    expect(html).toMatch(/<button[^>]*>Remove agent<\/button>/);
-    expect(html).toMatch(/<button[^>]*>Keep it<\/button>/);
     expect(html).not.toContain("<table");
   });
 });

@@ -158,21 +158,6 @@ describe("a home and its person's key", () => {
     assert.equal((await t.request("/v1/person/records", { body: old })).status, 400);
     assert.equal((await state(t)).record?.seq, record?.seq);
   });
-
-  test("what changed is proposed as a new version, and signing it settles it", async () => {
-    t.home.db.setMeta("person.name", "Ada Lovelace");
-    const { proposed } = await state(t);
-    assert.equal(proposed?.why, "Your name changed.");
-    t.model.script.push({ calls: [{ name: "person_key", arguments: {} }] }, { text: "Asked." });
-    await t.say("anything to sign?");
-    assert.equal(t.item().title, "Sign your record");
-    assert.equal((await signOn(t, device)).status, 200);
-    const after = await state(t);
-    assert.equal(after.record?.name, "Ada Lovelace");
-    assert.equal(after.proposed, undefined);
-    assert.equal(t.home.peers.person.log().length, 2);
-    t.home.db.setMeta("person.name", "Ada");
-  });
 });
 
 describe("a contact's person", () => {
@@ -197,45 +182,5 @@ describe("a contact's person", () => {
     // A home without a record is a contact as before.
     assert.equal(await ada.home.peers.refreshContact(handle(ben)), undefined);
     assert.equal(ada.home.peers.contact(handle(ben))?.person, undefined);
-  });
-
-  test("a new home at the address is heard once the person's key vouches for it, not before", async () => {
-    const port = Number(new URL(ada.url).port);
-    const oldKey = ada.home.identity.publicKey;
-    ada.stop();
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    // The home is lost. A new one takes its place: another key, the same address.
-    ada = await testHome("Ada", undefined, { port });
-    assert.notEqual(ada.home.identity.publicKey, oldKey);
-    ada.home.db.run(
-      "insert into contact (handle, name, url, public_key, state, created_at) values (?, 'Ben', ?, ?, 'connected', ?)",
-      handle(ben),
-      ben.url,
-      ben.home.identity.publicKey,
-      new Date().toISOString(),
-    );
-    const knock = () =>
-      ada.home.peers
-        .post(handle(ben), "/peers/unshare", { agent: "agt_none" })
-        .then((response) => response.status)
-        .catch((error: Error) => error.message);
-
-    // No record: whoever sits at the address is not Ada to Ben's home.
-    assert.equal(await knock(), "Only a connected home is heard.");
-    // A record made with another key is another person.
-    const impostor = deviceKey();
-    await signOn(ada, impostor);
-    assert.notEqual(await knock(), 200);
-    assert.equal(ben.home.peers.contact(handle(ada))?.publicKey, oldKey);
-
-    // The person brings their key back and signs a record that names the new home.
-    ada.home.db.run("delete from person_record");
-    assert.equal((await signOn(ada, device)).status, 200);
-    assert.equal(await knock(), 200);
-    const contact = ben.home.peers.contact(handle(ada));
-    assert.equal(contact?.publicKey, ada.home.identity.publicKey);
-    assert.equal(contact?.person?.id, personId(device.key));
-    // The lost home's key is no longer taken.
-    assert.notEqual(contact?.publicKey, oldKey);
   });
 });

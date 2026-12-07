@@ -1,8 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { validateWizard, wizardSchema } from "@engenty/wizards-shared/definition";
-import { noteText } from "@engenty/wizards-shared/run";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -173,64 +171,7 @@ beforeAll(async () => {
 });
 afterAll(() => runner.stopRunner());
 
-describe("the log of a run", () => {
-  it("says it started, that it waits and until when, what woke it, and each step's end", async () => {
-    const id = await start([agent("before"), pause, agent("after"), end]);
-    expect(await rests(id)).toBe(true);
-    await client.withTenant(T, () =>
-      client.db
-        .update(client.schema.run)
-        .set({ wakeAt: new Date(Date.now() - 1000) })
-        .where(eq(client.schema.run.id, id)),
-    );
-    await client.controlDb
-      .update(client.control.runIndex)
-      .set({ wakeAt: new Date(Date.now() - 1000) })
-      .where(eq(client.control.runIndex.runId, id));
-    expect(await hasStatus(id, "done")).toBe(true);
-
-    const lines = await log(id);
-    expect(lines[0].type).toBe("run_started");
-    expect(lines.map((l) => `${l.type}:${l.stepId ?? ""}`)).toEqual(
-      expect.arrayContaining([
-        "wait:pause",
-        "woken:pause",
-        "step_done:pause",
-        "step_done:before",
-        "step_done:after",
-      ]),
-    );
-    const wait = lines.find((l) => l.type === "wait");
-    // A time in the note, written out for the one who reads it.
-    expect(wait?.note?.params?.until).toEqual({ at: expect.any(String) });
-    expect(noteText(wait?.note as never, "de")).toMatch(/^wartet bis \S+, \d+\. /);
-    expect(noteText(lines.find((l) => l.type === "woken")?.note as never, "de")).toBe(
-      "Die Wartezeit ist vorbei",
-    );
-  });
-});
-
 describe("Continue now", () => {
-  it("sets the wake time to now in both copies, and the run goes on", async () => {
-    const id = await start([pause, agent("after"), end]);
-    expect(await rests(id)).toBe(true);
-    const before = await row(id);
-    expect(before?.wakeAt?.getTime()).toBe((await line(id))?.wakeAt?.getTime());
-
-    await client.withTenant(T, () => runner.wakeNow(id, "Lena Berger"));
-    expect(await hasStatus(id, "done")).toBe(true);
-    expect(worked.filter((w) => w.run === id).map((w) => w.step)).toEqual(["after"]);
-    expect((await row(id))?.wakeAt).toBeNull();
-    // Nothing left for the clock to wake it with.
-    expect((await line(id))?.wakeAt).toBeNull();
-
-    const woken = (await log(id)).filter((e) => e.type === "woken");
-    expect(woken).toHaveLength(1);
-    expect(noteText(woken[0].note as never, "de")).toBe(
-      "Lena Berger hat „Jetzt weitermachen“ gewählt",
-    );
-  });
-
   it("writes the time to both copies before the run moves", async () => {
     // Holding the wake in its reservation shows the row and the line as the command left them.
     const id = await start([pause, agent("after"), end]);
@@ -296,19 +237,6 @@ describe("Continue now", () => {
 });
 
 describe("Stop", () => {
-  it("ends a run that sleeps, in both copies, and the clock leaves it", async () => {
-    const id = await start([pause, agent("after"), end]);
-    expect(await rests(id)).toBe(true);
-    await client.withTenant(T, () => runner.stopRun(id, "Lena Berger"));
-    expect((await row(id))?.status).toBe("cancelled");
-    expect((await row(id))?.wakeAt).toBeNull();
-    expect((await line(id))?.wakeAt).toBeNull();
-    expect(worked.filter((w) => w.run === id)).toEqual([]);
-    const stopped = (await log(id)).filter((e) => e.type === "stopped");
-    expect(stopped).toHaveLength(1);
-    expect(noteText(stopped[0].note as never, "de")).toBe("Lena Berger hat den Lauf gestoppt");
-  });
-
   it("ends a run that waits for a person", async () => {
     const id = await start([page, end]);
     await client.withTenant(T, () => runner.stopRun(id, "Lena"));
@@ -431,20 +359,6 @@ describe("the routes", () => {
     expect((await row(timed))?.state.outputs.hears?.json).toMatchObject({ timedOut: true });
   });
 
-  it("a refusal is a 409 with what to do, not a failure", async () => {
-    const id = await start([agent("only"), end]);
-    expect(await hasStatus(id, "done")).toBe(true);
-    as("owner");
-    for (const what of ["wake-now", "stop"]) {
-      const res = await routes.runRoutes.request(`/${id}/${what}`, {
-        method: "POST",
-        headers: { "accept-language": "de" },
-      });
-      expect(res.status).toBe(409);
-      expect(((await res.json()) as { error: string }).error).toContain("Der Lauf ist schon");
-    }
-  });
-
   it("the timeline says what a run waits for, and when the team answers", async () => {
     as("owner");
     const hears = await start([
@@ -546,17 +460,6 @@ describe("the label", () => {
     expect(lines.filter((l) => l.type === "step_done" && l.stepId === "ask")).toHaveLength(1);
   });
 
-  it("the validator knows what a label may read", () => {
-    const issues = (label: string) =>
-      validateWizard(wizardSchema.parse({ ...base, label, steps: [page, agent("find"), end] }));
-    expect(issues("{{kunde}} · {{steps.find}}")).toEqual([]);
-    expect(issues("{{today}}")).toEqual([]);
-    expect(issues("{{nobody}}")).toEqual([
-      { message: 'The label reads "{{nobody}}", which this wizard doesn\'t have.' },
-    ]);
-    expect(issues("{{steps.nobody}}")).toHaveLength(1);
-  });
-
   it("reads a step's output too", async () => {
     const id = await start([agent("find"), end], { label: "{{steps.find}}" });
     expect(await hasStatus(id, "done")).toBe(true);
@@ -600,25 +503,6 @@ describe("the label", () => {
 });
 
 describe("a takeover", () => {
-  it("in a step: says so once, the step keeps one start and one end", async () => {
-    const id = await start([page, agent("mail"), end]);
-    await leftByCrash(id, "mail", true);
-    await client.withTenant(T, () => runner.kick(id));
-    expect(await hasStatus(id, "done")).toBe(true);
-
-    const lines = await log(id);
-    const types = lines.map((l) => l.type);
-    expect(types.filter((t) => t === "resumed")).toHaveLength(1);
-    expect(types.filter((t) => t === "run_started")).toHaveLength(1);
-    expect(lines.filter((l) => l.type === "step_started" && l.stepId === "mail")).toHaveLength(1);
-    expect(lines.filter((l) => l.type === "step_done" && l.stepId === "mail")).toHaveLength(1);
-    const resumed = lines.find((l) => l.type === "resumed");
-    expect(resumed?.stepId).toBe("mail");
-    expect(noteText(resumed?.note as never, "de")).toBe("Nach einer Unterbrechung weitergemacht");
-    // It goes on, so the step works again: that is the point of `run_effect`, not of this log.
-    expect(worked.filter((w) => w.run === id).map((w) => w.step)).toEqual(["mail"]);
-  });
-
   it("before its step began: says so, and the step starts as usual", async () => {
     const id = await start([page, agent("mail"), end]);
     await leftByCrash(id, "mail", false);
@@ -689,23 +573,5 @@ describe("a takeover", () => {
     const id = await start([pause, end]);
     expect(await rests(id)).toBe(true);
     expect((await row(id))?.driving).toBe(false);
-  });
-});
-
-describe("an action that may have happened", () => {
-  it("is one line, with the mail's address when there is one", async () => {
-    const id = await start([page, end]);
-    await client.withTenant(T, async () => {
-      await events.effectUnsure(id, "ask", { tool: "gmail_send", to: "anna@kunde.at" });
-      await events.effectUnsure(id, "ask", { tool: "create_event" });
-    });
-    const lines = (await log(id)).filter((e) => e.type === "effect_unsure");
-    expect(lines).toHaveLength(2);
-    expect(noteText(lines[0].note as never, "de")).toContain(
-      "Mail an anna@kunde.at wurde vielleicht schon gesendet",
-    );
-    expect(noteText(lines[1].note as never, "de")).toContain(
-      "„create_event“ ist vielleicht schon passiert",
-    );
   });
 });

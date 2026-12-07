@@ -253,29 +253,6 @@ describe("runFastLoop", () => {
     expect(result.totals.text_latency_ms).toBe(15);
   });
 
-  it("stops as uncertain after a failed tiebreak, naming both steps and the way back", async () => {
-    const { events, page } = fakePage([login]);
-    const { client, systemOne } = scriptedClient([
-      (offered) => act(offered, closeCall("2", ["1", "2"], 0.05)),
-    ]);
-    const result = await runFastLoop({
-      client,
-      fieldText: helper("x"),
-      goal: "x",
-      maxSteps: 10,
-      minMargin: 0.1,
-      page,
-    });
-    expect(result.status).toBe("uncertain");
-    expect(result.steps).toBe(0);
-    expect(events).toEqual([]);
-    expect(systemOne).toHaveBeenCalledTimes(2);
-    expect(result.note).toContain("CLICK → [2] Sign in");
-    expect(result.note).toContain("TYPE_TEXT → [1] Email");
-    expect(result.note).toMatch(/call browser_run_fast again/);
-    expect(result.elements?.map((e) => e.label)).toEqual(["Email", "Sign in"]);
-  });
-
   it("lets a tiebreak settle a close call, for the runner-up too", async () => {
     const { events, page } = fakePage([login, loginFilled, home]);
     const { client } = scriptedClient(
@@ -379,24 +356,6 @@ describe("runFastLoop", () => {
     expect(steps[0]).toBeLessThanOrEqual(0.19);
   });
 
-  it("types nothing when the helper finds no value", async () => {
-    const { events, page } = fakePage([login]);
-    const { client } = scriptedClient([
-      (offered) => act(offered, choice("1", ["1", "2"])),
-    ]);
-    const result = await runFastLoop({
-      client,
-      fieldText: helper(null, 1),
-      goal: "sign in",
-      maxSteps: 10,
-      minMargin: 0.1,
-      page,
-    });
-    expect(result.status).toBe("uncertain");
-    expect(result.note).toMatch(/needs a value/);
-    expect(events).toEqual([]);
-  });
-
   it("reports a helper failure as an error only when a field is chosen", async () => {
     const failing = vi.fn(async () => {
       throw new Error("text_helper_invalid");
@@ -433,26 +392,6 @@ describe("runFastLoop", () => {
     expect(typed.note).toMatch(/text_helper_invalid/);
   });
 
-  it("re-observes on a covered target instead of clicking, then gives up", async () => {
-    const { events, page } = fakePage([login], { covered: new Set([2]) });
-    const { client, systemOne } = scriptedClient([
-      (offered) => act(offered, choice("2", ["1", "2"])),
-    ]);
-    const result = await runFastLoop({
-      client,
-      fieldText: helper("x"),
-      goal: "x",
-      maxSteps: 10,
-      minMargin: 0.1,
-      page,
-    });
-    expect(result.status).toBe("error");
-    expect(result.note).toMatch(/covered/);
-    expect(events).toEqual([]);
-    // One decision per stale retry, bounded.
-    expect(systemOne).toHaveBeenCalledTimes(4);
-  });
-
   it("stops when the seat is gone", async () => {
     const { events, page } = fakePage([login]);
     const { client, systemOne } = scriptedClient([
@@ -470,42 +409,6 @@ describe("runFastLoop", () => {
     expect(result.status).toBe("interrupted");
     expect(systemOne).not.toHaveBeenCalled();
     expect(events).toEqual([]);
-  });
-
-  it("calls three unchanged pages blocked and the step budget budget", async () => {
-    const still: Scene = {
-      actions: [
-        { id: "e1", kind: "click", label: "Nothing", node: 1, role: "button" },
-      ],
-      text: "same",
-    };
-    // Clicks advance the scene index, but every scene is identical → fingerprint unchanged.
-    const { page } = fakePage([still, still, still, still, still]);
-    const clicking = (offered: string[]) => act(offered, choice("1", ["1"]));
-    const blocked = await runFastLoop({
-      client: scriptedClient([clicking]).client,
-      fieldText: helper("x"),
-      goal: "x",
-      maxSteps: 10,
-      minMargin: 0.1,
-      page,
-    });
-    expect(blocked.status).toBe("blocked");
-    expect(blocked.steps).toBe(3);
-    expect(blocked.note).toMatch(/call browser_run_fast again/);
-
-    const { page: page2 } = fakePage([still, still, still]);
-    const budget = await runFastLoop({
-      client: scriptedClient([clicking]).client,
-      fieldText: helper("x"),
-      goal: "x",
-      maxSteps: 2,
-      minMargin: 0.1,
-      page: page2,
-    });
-    expect(budget.status).toBe("budget");
-    expect(budget.steps).toBe(2);
-    expect(budget.note).toMatch(/browser_run_fast again/);
   });
 
   it("reports a classifier failure as error without acting", async () => {

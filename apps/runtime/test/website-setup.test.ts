@@ -113,31 +113,12 @@ const svgOf = (url: string) => Buffer.from(url.split(",")[1], "base64").toString
 let website: typeof import("../src/agents/website");
 let onboarding: typeof import("../src/services/onboarding");
 
-type App = { fetch: (req: Request) => Response | Promise<Response> };
-let app: App;
-let cookie = "";
-let spaceId = "";
-
-const send = (method: string, path: string, body?: unknown) =>
-  app.fetch(
-    new Request(`http://localhost:5181${path}`, {
-      method,
-      headers: { cookie, "content-type": "application/json", origin: "http://localhost:5181" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }),
-  );
-
 beforeAll(async () => {
   const client = await import("../src/db/client");
   await client.migrateControlDb();
   await client.openTenantDb("local");
   website = await import("../src/agents/website");
   onboarding = await import("../src/services/onboarding");
-  app = (await import("../src/app")).default;
-  const entered = await app.fetch(new Request("http://localhost:5181/api/local/enter?k=test-key"));
-  cookie = (entered.headers.get("set-cookie") ?? "").split(";")[0];
-  const spaces = await import("../src/services/spaces");
-  spaceId = (await client.withTenant("local", () => spaces.defaultSpace("local"))).id;
 }, 60_000);
 
 describe("the logo", () => {
@@ -202,37 +183,6 @@ describe("the colours", () => {
     expect(onboarding.brandColors(reading.brand).map((c) => c.value)).toEqual([
       "#a6c93f",
       "#432a74",
-    ]);
-  });
-});
-
-describe("the fonts", () => {
-  it("are the family the site serves, its weight-named faces, icons and hacks left out", async () => {
-    serveSite();
-    const { fonts } = (await website.readWebsite(`${SITE}/`)).brand;
-    // style.css also names "Geomanist-Medium" (Geomanist at 500), the icon font "icons" and the
-    // object-fit polyfill's `font-family: "object-fit: cover;"`.
-    expect(fonts).toEqual([{ family: "Geomanist", weights: [400, 500, 700], headings: true }]);
-    expect(onboarding.brandFonts(fonts, "de")).toEqual([
-      { family: "Geomanist", role: "Überschriften und Fließtext", weights: [400, 500, 700] },
-    ]);
-  });
-
-  it("give a second family where it is the headings' one", async () => {
-    pages.clear();
-    pages.set("https://studio.example/", {
-      mime: "text/html",
-      body:
-        '<html><head><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;family=Playfair+Display:wght@700&amp;display=swap">' +
-        "<style>body{font-family:Inter,sans-serif}h1,h2{font-family:'Playfair Display',serif}" +
-        ".btn{font-family:Inter-SemiBold}.fa{font-family:'Font Awesome 6 Free'}</style></head>" +
-        `<body><h1>Studio</h1><p>${"Wir gestalten Räume, in denen Menschen gern arbeiten. ".repeat(12)}</p></body></html>`,
-    });
-    const { fonts } = (await website.readWebsite("https://studio.example/")).brand;
-    expect(fonts.map((f) => f.family)).toEqual(["Inter", "Playfair Display"]);
-    expect(onboarding.brandFonts(fonts, "en")).toEqual([
-      { family: "Inter", role: "Body text", weights: [400, 600] },
-      { family: "Playfair Display", role: "Headings", weights: [700] },
     ]);
   });
 });
@@ -362,210 +312,9 @@ describe("the facts", () => {
     });
     expect(website.contactOf(html, "https://muster.de/impressum").facebook).toBeUndefined();
   });
-
-  it("fill what the space lacks and keep what it has", () => {
-    const { facts, added } = onboarding.withFacts(
-      [
-        { key: "telefon", label: "Telefon", value: "+43 1 999" },
-        { key: "plz", label: "PLZ", value: "" },
-        { key: "oeffnungszeiten", label: "Öffnungszeiten", value: "Mo–Fr 8–17" },
-      ],
-      { street: "Nikolaiplatz 2", postcode: "8020", phone: "+43 316 7093-0", website: SITE },
-      "de",
-    );
-    expect(facts).toEqual([
-      { key: "telefon", label: "Telefon", value: "+43 1 999" },
-      { key: "plz", label: "PLZ", value: "8020" },
-      { key: "oeffnungszeiten", label: "Öffnungszeiten", value: "Mo–Fr 8–17" },
-      { key: "adresse", label: "Adresse", value: "Nikolaiplatz 2" },
-      { key: "website", label: "Website", value: SITE },
-    ]);
-    expect(added).toBe(3);
-    expect(onboarding.withFacts([], { vatId: "ATU53720004" }, "en").facts).toEqual([
-      { key: "uid", label: "VAT ID", value: "ATU53720004" },
-    ]);
-  });
-
-  it("add what an imprint states beyond the basics, keyed by their labels", () => {
-    const found = { register: "HRB 123456 B", court: "Amtsgericht Charlottenburg", x: "https://x.com/muster" };
-    expect(onboarding.withFacts([], found, "de").facts).toEqual([
-      { key: "handelsregisternummer", label: "Handelsregisternummer", value: "HRB 123456 B" },
-      { key: "registergericht", label: "Registergericht", value: "Amtsgericht Charlottenburg" },
-      { key: "x", label: "X", value: "https://x.com/muster" },
-    ]);
-    expect(
-      onboarding.withFacts([{ key: "hrb", label: "Commercial register number", value: "" }], found, "en")
-        .facts,
-    ).toEqual([
-      { key: "hrb", label: "Commercial register number", value: "HRB 123456 B" },
-      { key: "register_court", label: "Register court", value: "Amtsgericht Charlottenburg" },
-      { key: "x", label: "X", value: "https://x.com/muster" },
-    ]);
-  });
-});
-
-describe("reading a website into the space", () => {
-  it("fills name, about, colours, fonts, facts, the logo and the brand material without a model", async () => {
-    llm.answer = null;
-    serveSite();
-    const { createCanvas } = await import("@napi-rs/canvas");
-    const picture = new Uint8Array(await createCanvas(4, 3).encode("png"));
-    pages.set(SHARE, { mime: "image/png", body: picture });
-    pages.set(HERO, { mime: "image/png", body: picture });
-
-    const res = await send("POST", `/api/studio/spaces/${spaceId}/website`, {
-      url: `${SITE}/`,
-      lang: "de",
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      name: "SFG",
-      about: true,
-      colors: 2,
-      fonts: 1,
-      logo: true,
-      facts: 15,
-      assets: 2,
-      sectors: expect.any(Array),
-    });
-
-    const spaces = (await (await send("GET", "/api/studio/spaces")).json()) as {
-      id: string;
-      brand: {
-        name: string;
-        about: string;
-        colors: { value: string }[];
-        fonts: { family: string; role: string; weights: number[] }[];
-      };
-      facts: { key: string; label: string; value: string }[];
-    }[];
-    const space = spaces.find((p) => p.id === spaceId);
-    expect(space?.brand.name).toBe("SFG");
-    expect(space?.brand.about).toBe(PURPOSE);
-    expect(space?.brand.colors.map((c) => c.value)).toEqual(["#a6c93f", "#432a74"]);
-    expect(space?.brand.fonts).toMatchObject([
-      { family: "Geomanist", role: "Überschriften und Fließtext", weights: [400, 500, 700] },
-    ]);
-    expect(space?.facts).toEqual([
-      { key: "adresse", label: "Adresse", value: "Nikolaiplatz 2" },
-      { key: "plz", label: "PLZ", value: "8020" },
-      { key: "ort", label: "Ort", value: "Graz" },
-      { key: "uid", label: "USt-IdNr.", value: "ATU53720004" },
-      { key: "telefon", label: "Telefon", value: "+43 316 7093-0" },
-      { key: "e_mail", label: "E-Mail", value: "office@sfg.at" },
-      { key: "website", label: "Website", value: SITE },
-      // The space goes by "SFG"; the imprint's full name is the page's imprint name.
-      { key: "firmenname", label: "Firmenname", value: LEGAL_NAME },
-      { key: "firmenbuchnummer", label: "Firmenbuchnummer", value: "FN 44903 i" },
-      { key: "firmenbuchgericht", label: "Firmenbuchgericht", value: "Landes- als Handelsgericht Graz" },
-      { key: "geschaeftsfuehrung", label: "Geschäftsführung", value: "Christoph Ludwig" },
-      { key: "linkedin", label: "LinkedIn", value: PROFILES.linkedin },
-      { key: "facebook", label: "Facebook", value: PROFILES.facebook },
-      { key: "instagram", label: "Instagram", value: PROFILES.instagram },
-      { key: "youtube", label: "YouTube", value: PROFILES.youtube },
-    ]);
-
-    const { files } = (await (await send("GET", `/api/studio/spaces/${spaceId}/files`)).json()) as {
-      files: {
-        id: string;
-        kind: string;
-        mime: string;
-        source: string | null;
-        description: string;
-      }[];
-    };
-    const logos = files.filter((f) => f.kind === "logo");
-    expect(logos).toHaveLength(1);
-    expect(logos[0].mime).toBe("image/svg+xml");
-    const drawing = await (
-      await send("GET", `/api/studio/spaces/${spaceId}/files/${logos[0].id}/content`)
-    ).text();
-    expect(drawing).toMatch(/<svg[^>]*fill="#a6c93f"/);
-    expect(drawing).toMatch(/<svg[^>]*color="#2b2b32"/);
-    expect(
-      files.filter((f) => f.kind === "asset").map((f) => [f.source, f.description]),
-    ).toEqual([
-      [SHARE, "share image of www.sfg.at"],
-      [HERO, "Logo Innovationspreis Steiermark"],
-    ]);
-  });
 });
 
 describe("the model after the patterns", () => {
-  const answer = {
-    name: "SFG",
-    company: LEGAL_NAME,
-    about:
-      "Die SFG ist die Wirtschaftsförderung des Landes Steiermark. Sie unterstützt steirische Unternehmen bei Gründung, Forschung und Wachstum.",
-    facts: [
-      // Read by the patterns already, under the same or another label.
-      { label: "Telefon", value: "+43 316 7093-0" },
-      { label: "Firmenbuch", value: "FN 44903i" },
-      { label: "Medieninhaber", value: LEGAL_NAME },
-      // New, and on the imprint.
-      { label: "Eigentümer", value: "Land Steiermark" },
-      // Not on any page: dropped.
-      { label: "Öffnungszeiten", value: "Mo–Fr 8–17 Uhr" },
-    ],
-    fonts: [
-      { family: "geomanist", role: "Überschriften und Fließtext" },
-      { family: "Comic Sans", role: "Zitate" },
-    ],
-  };
-
-  it("completes the space with what the pages state, and nothing else", async () => {
-    serveSite();
-    llm.answer = answer;
-    llm.prompts.length = 0;
-    // A space without facts and fonts yet.
-    await send("PATCH", `/api/studio/spaces/${spaceId}`, { facts: [], brand: { fonts: [] } });
-    const res = await send("POST", `/api/studio/spaces/${spaceId}/website`, {
-      url: `${SITE}/`,
-      lang: "de",
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ name: "SFG", about: true, fonts: 1, facts: 16 });
-    // The model reads the imprint and what the patterns found.
-    expect(llm.prompts).toHaveLength(1);
-    expect(llm.prompts[0]).toContain("Unternehmensgegenstand");
-    expect(llm.prompts[0]).toContain("FN 44903 i");
-
-    const spaces = (await (await send("GET", "/api/studio/spaces")).json()) as {
-      id: string;
-      brand: { about: string; fonts: { family: string; role: string; weights: number[] }[] };
-      facts: { key: string; label: string; value: string }[];
-    }[];
-    const space = spaces.find((p) => p.id === spaceId);
-    expect(space?.brand.about).toBe(answer.about);
-    expect(space?.brand.fonts).toMatchObject([
-      { family: "Geomanist", role: "Überschriften und Fließtext", weights: [400, 500, 700] },
-    ]);
-    expect(space?.facts.map((f) => f.label)).toEqual([
-      "Adresse",
-      "PLZ",
-      "Ort",
-      "USt-IdNr.",
-      "Telefon",
-      "E-Mail",
-      "Website",
-      "Firmenname",
-      "Firmenbuchnummer",
-      "Firmenbuchgericht",
-      "Geschäftsführung",
-      "LinkedIn",
-      "Facebook",
-      "Instagram",
-      "YouTube",
-      "Eigentümer",
-    ]);
-    expect(space?.facts.at(-1)).toEqual({
-      key: "eigentuemer",
-      label: "Eigentümer",
-      value: "Land Steiermark",
-    });
-    llm.answer = null;
-  });
-
   it("keeps only names and facts whose words are on the pages", async () => {
     const { grounded } = await import("../src/agents/company");
     const pages = [

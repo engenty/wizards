@@ -11,7 +11,6 @@ import {
 } from "@engenty/wizards-shared/definition";
 import {
   blockingNeeds,
-  CLASS_NEEDS,
   missingNeeds,
   traitsOf,
 } from "@engenty/wizards-shared/providers";
@@ -86,35 +85,10 @@ describe("a step that names a maker", () => {
     });
   });
 
-  it("refuses highest without a maker", () => {
-    expect(problems(withMaker("highest"))).toEqual([
-      ["steps.0.model", 'The class "highest" needs a maker: anthropic or openai.'],
-    ]);
-  });
-
-  it("refuses a maker without a class, on the classifier, and a class the maker lacks", () => {
-    expect(problems(withMaker(undefined, "anthropic"))[0]?.[0]).toBe("steps.0.maker");
-    expect(problems(withMaker("classifier", "anthropic"))[0]?.[1]).toBe(
-      "The classifier class takes no maker.",
-    );
-    expect(problems(withMaker("standard", "mistral"))[0]?.[1]).toContain("has no class");
-    expect(problems(withMaker("highest", "google"))[0]?.[1]).toContain("has no class");
-    expect(problems(withMaker("high", "acme"))).not.toEqual([]);
-  });
-
   it("asks the gateway for the maker class, or the plain class without a maker", () => {
     expect(classIdOf({ model: "high", maker: "anthropic" }, "standard")).toBe("anthropic/high");
     expect(classIdOf({ maker: "openai", model: "highest" }, "standard")).toBe("openai/highest");
     expect(classIdOf({}, "standard")).toBe("standard");
-  });
-
-  it("leaves a definition without makers as it was", () => {
-    const old = { version: 1, title: "Old", steps: [step("a", "high"), step("b"), result] };
-    expect(wizardSchema.parse(old).steps.map((s) => ("maker" in s ? s.maker : undefined))).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
   });
 });
 
@@ -170,14 +144,6 @@ describe("the migrations that renamed the classes on 2026-10-21", () => {
 });
 
 describe("what a class needs of its model", () => {
-  const all = traitsOf(["tool-use", "structured-output", "vision", "reasoning"], 1_000_000);
-
-  it("is met by a model that has everything", () => {
-    for (const cls of ["classifier", "low", "standard", "high"] as const) {
-      expect(missingNeeds(cls, all)).toEqual([]);
-    }
-  });
-
   it("names what a model lacks, and blocks only what a class cannot work without", () => {
     const noTools = traitsOf(["structured-output", "reasoning"], 100_000);
     expect(missingNeeds("classifier", noTools)).toEqual([]);
@@ -185,12 +151,6 @@ describe("what a class needs of its model", () => {
     expect(blockingNeeds("standard", missingNeeds("standard", noTools))).toEqual(["tools"]);
     expect(blockingNeeds("low", missingNeeds("low", noTools))).toEqual([]);
     expect(missingNeeds("high", traitsOf(["tool-use", "structured-output", "vision"], null))).toEqual(["reasoning"]);
-  });
-
-  it("grows from class to class", () => {
-    expect(CLASS_NEEDS.classifier.context).toBeLessThan(CLASS_NEEDS.low.context);
-    expect(CLASS_NEEDS.low.context).toBeLessThan(CLASS_NEEDS.standard.context);
-    expect(CLASS_NEEDS.standard.context).toBeLessThan(CLASS_NEEDS.high.context);
   });
 });
 

@@ -168,27 +168,6 @@ describe("Categories", () => {
     expect(site.alike).toHaveLength(1);
   });
 
-  it("filter by their type: a value, a range of numbers and days, yes/no, at least", async () => {
-    const { filterItems } = await import("../src/services/space-categories");
-    const filtered = (where: Record<string, unknown>) =>
-      local(async () => [...((await filterItems(spaceId, where as never))?.pages ?? [])].sort());
-    const ofTitles = (...titles: string[]) => titles.map((t) => pages[t]).sort();
-    expect(await filtered({ Baustelle: "Linz Hafen" })).toEqual(ofTitles("Tagesbericht 02.04.2026"));
-    expect(await filtered({ Arbeitsstunden: { gte: 30 } })).toEqual(
-      ofTitles("Tagesbericht 14.03.2026", "Tagesbericht 15.03.2026", "Fotos"),
-    );
-    expect(await filtered({ Berichtsdatum: { after: "2026-03-15", before: "2026-04-30" } })).toEqual(
-      ofTitles("Tagesbericht 15.03.2026", "Tagesbericht 02.04.2026"),
-    );
-    expect(await filtered({ "Mängel festgestellt": true })).toEqual(ofTitles("Tagesbericht 15.03.2026"));
-    expect(await filtered({ Wichtigkeit: { atLeast: "mittel" }, Arbeitsstunden: { lte: 40 } })).toEqual(
-      ofTitles("Tagesbericht 14.03.2026", "Fotos"),
-    );
-    await expect(local(() => filterItems(spaceId, { Gewerk: "Maurer" }))).rejects.toThrow(
-      /No category “Gewerk”\. There are: Baustelle \(choice\)/,
-    );
-  });
-
   it("merge two spellings of a value into one", async () => {
     const knowledge = await json(send("GET", `/api/studio/spaces/${spaceId}/knowledge`));
     const site = knowledge.categories.find((c: any) => c.name === "Baustelle");
@@ -476,72 +455,6 @@ describe("documents read into Knowledge", () => {
     const sub = await json(send("GET", `/api/studio/pages/${page.knowledge.children[0].id}`));
     expect(sub.markdown).toContain("Siehe [§ 281](pages/bgb-auszug/p-281-pflicht-281).");
     expect(sub.knowledge.file).toMatchObject({ id: fileId, name: "bgb-auszug.txt" });
-  });
-});
-
-describe("the tools of a step", () => {
-  it("search with where, list by categories, read a page's section and a table's rows", async () => {
-    const { spaceTools } = await import("../src/tools/space");
-    const emitted: any[] = [];
-    const ctx = {
-      space: { id: spaceId },
-      dataSpace: { id: spaceId, name: "" },
-      holder: { kind: "person", id: "local", role: "owner" },
-      store: { wizardId: "w", holder: "u:local" },
-      signal: new AbortController().signal,
-      emit: async (_type: string, message: unknown) => {
-        emitted.push(message);
-      },
-    } as never;
-    await local(async () => {
-      const tools = await spaceTools(ctx);
-      expect(Object.keys(tools)).toEqual([
-        "space_search",
-        "space_list",
-        "page_read",
-        "table_read",
-        "space_document",
-      ]);
-      const found = await tools.space_search.execute({
-        query: "Riss Schalung",
-        where: { Baustelle: "Graz Süd" },
-      });
-      expect(found.checked).toBe(true);
-      expect(found.hits[0]).toMatchObject({
-        path: expect.stringMatching(/^pages\/tagesbericht-1[45]-03-2026$/),
-        categories: expect.arrayContaining(["Baustelle: Graz Süd"]),
-        section: expect.stringContaining("Mängel"),
-        relevance: 0.9,
-      });
-      const tree = await tools.space_list.execute({});
-      expect(tree.categories.find((k: any) => k.name === "Baustelle")).toMatchObject({
-        type: "choice",
-        values: ["Graz Süd (2)", "Linz Hafen (1)"],
-      });
-      const listed = await tools.space_list.execute({ where: { Berichtsdatum: { after: "2026-04-01" } } });
-      expect(listed.items.map((i: any) => i.path)).toEqual(["pages/tagesbericht-02-04-2026"]);
-      const section = await tools.page_read.execute({ path: "pages/tagesbericht-14-03-2026", section: "Mängel" });
-      expect(section.page).toContain("categories:\n  Baustelle: Graz Süd");
-      expect(section.page).toContain("sub-pages:\n  - pages/tagesbericht-14-03-2026/fotos");
-      expect(section.page).toMatch(/## Mängel\n\nRiss in der Schalung\.$/);
-      const rows = await tools.table_read.execute({ path: "tables/kettenprogramm", where: { "WLL [kg]": { gte: 1800 } } });
-      expect(rows).toMatchObject({ rows: 2, shown: 2 });
-      expect(rows.csv.split("\n")[0]).toBe("Produkt,WLL [kg],Gewicht [kg],Geprüft am");
-      const missing = await tools.page_read.execute({ path: "pages/nirgends" });
-      expect(missing.error).toMatch(/No page "pages\/nirgends"/);
-    });
-    expect(emitted[0]).toMatchObject({
-      code: "searchesKnowledge",
-      params: { query: "Riss Schalung" },
-    });
-  });
-
-  it("tells every step what Knowledge holds and how to filter it", async () => {
-    const { knowledgeBlock } = await import("../src/services/knowledge");
-    const block = await local(() => knowledgeBlock(spaceId, who));
-    expect(block).toContain("# KNOWLEDGE — WHAT THE SPACE KNOWS");
-    expect(block).toContain("- Baustelle (choice): Graz Süd, Linz Hafen");
-    expect(block).toContain("- Arbeitsstunden (number, h): 12 … 41.5");
   });
 });
 

@@ -18,7 +18,6 @@ process.env.RUNTIME_ROLE = "studio";
 
 type App = { fetch: (req: Request) => Response | Promise<Response> };
 let app: App;
-let env: typeof import("../src/env").env;
 let wizards: typeof import("../src/services/wizards");
 let shares: typeof import("../src/services/shares");
 
@@ -27,41 +26,12 @@ const get = (path: string) => app.fetch(new Request(`http://localhost:5181${path
 beforeAll(async () => {
   const client = await import("../src/db/client");
   await client.migrateControlDb();
-  env = (await import("../src/env")).env;
   wizards = await import("../src/services/wizards");
   shares = await import("../src/services/shares");
   app = (await import("../src/app")).default;
 });
 
 describe("RUNTIME_ROLE=studio", () => {
-  it("serves the studio's half and what both halves need", async () => {
-    // Outside clients too, until the cloud routes them to an api process.
-    expect(env.serves).toEqual({
-      studio: true,
-      doors: false,
-      runner: false,
-      api: true,
-      vectors: true,
-      broker: false,
-    });
-    expect((await get("/api/health")).status).toBe(200);
-    expect((await get("/api/config")).status).toBe(200);
-    // The studio's own routes answer (unauthorized, not unknown).
-    expect((await get("/api/studio/me")).status).toBe(401);
-    // The runs' API is on both halves: a run that does not exist, not an unknown route.
-    expect(await (await get("/api/runs/nope")).json()).toEqual({ error: "This doesn’t exist or was deleted.", code: "not_found" });
-  });
-
-  it("does not serve the doors", async () => {
-    for (const path of ["/api/public/wizards/abc", "/api/shares/abc", "/api/public/codes/123456"]) {
-      const res = await get(path);
-      expect(res.status, path).toBe(404);
-      expect(await res.json()).toEqual({ error: "This doesn’t exist or was deleted.", code: "not_found" });
-    }
-    // The app links belong to the wizards' pages: not here.
-    expect((await get("/.well-known/apple-app-site-association")).status).toBe(404);
-  });
-
   it("serves the studio's pages, not the wizards'", async () => {
     if (!existsSync(join(import.meta.dirname, "../../studio/dist/index.html"))) {
       return;

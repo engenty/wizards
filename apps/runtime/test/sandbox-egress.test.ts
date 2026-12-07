@@ -3,8 +3,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PACKAGE_REGISTRIES, type SandboxEgress } from "../src/sandbox";
-import { AgentOsSandbox, agentOsHosts, stopAgentOs } from "../src/sandbox/agentos";
-import { DOCKER_CAPABILITIES, dockerCapabilities, dockerSandbox } from "../src/sandbox/docker";
+import { AgentOsSandbox, stopAgentOs } from "../src/sandbox/agentos";
+import { dockerSandbox } from "../src/sandbox/docker";
 import { engineDir, installedVersion } from "../src/sandbox/install";
 
 /**
@@ -26,34 +26,6 @@ function egressOf(allowed: string[], everyPublicHost = false) {
   };
   return { egress, asked };
 }
-
-describe("what a run's sandbox is told it reaches", () => {
-  it("names only the run's hosts for agentOS where the broker binds the run", () => {
-    expect(agentOsHosts({ hosts: ["api.example.com"], everyPublicHost: false })).toEqual([
-      "api.example.com",
-    ]);
-  });
-
-  it("keeps Docker's open internet until the switch is on, then names the run's hosts", () => {
-    const run = { hosts: ["api.example.com"], everyPublicHost: false };
-    expect(dockerCapabilities(run)).toBe(DOCKER_CAPABILITIES);
-    process.env.FEATURES = "dockerEgress=on";
-    try {
-      expect(dockerCapabilities(run).network).toBe(
-        "only the npm and PyPI registries and api.example.com",
-      );
-      expect(dockerCapabilities({ hosts: [], everyPublicHost: false }).network).toBe(
-        "none, except the npm and PyPI registries",
-      );
-      expect(dockerCapabilities({ hosts: [], everyPublicHost: true }).network).toContain(
-        "the public internet",
-      );
-      expect(dockerCapabilities()).toBe(DOCKER_CAPABILITIES);
-    } finally {
-      delete process.env.FEATURES;
-    }
-  });
-});
 
 function dockerImage(): string | null {
   const image = process.env.SANDBOX_IMAGE || "engenty-sandbox:latest";

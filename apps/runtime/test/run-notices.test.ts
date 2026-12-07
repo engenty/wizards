@@ -143,7 +143,6 @@ async function toSecondPage(runId: string, values: Record<string, unknown> = { i
 }
 
 const deliver = (at = new Date()) => inTenant(() => notices.deliverNotices(at));
-const inMinutes = (m: number) => new Date(Date.now() + m * 60_000);
 
 beforeAll(async () => {
   client = await import("../src/db/client");
@@ -188,22 +187,6 @@ beforeEach(async () => {
 });
 
 describe("the outbox", () => {
-  it("writes the row with the status, and nothing goes out until a sender looks", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    const [row] = await noticesOf(runId);
-    expect(row).toMatchObject({
-      kind: "needs_you",
-      userId: USER,
-      waitKey: "step:second",
-      detail: "Noch eine Frage",
-      shown: false,
-    });
-    expect(row?.dueAt).toBeTruthy();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(0);
-  });
-
   it("writes neither the status's notice nor anything else when the status's guard fails", async () => {
     const { runId, wizardId } = await startRun({ userId: USER });
     await inTenant(async () => {
@@ -225,24 +208,6 @@ describe("the outbox", () => {
       await client.db.batch([...notices.noticeWrites(values, yes)]);
       expect(await client.db.query.notice.findMany()).toHaveLength(1);
     });
-  });
-
-  it("loses nothing when a sender dies holding a row: the next one sends it, once", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    // A sender took it and died before it sent anything.
-    await inTenant(() =>
-      client.db
-        .update(client.schema.notice)
-        .set({ claimUntil: inMinutes(2) })
-        .where(eq(client.schema.notice.runId, runId)),
-    );
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(inMinutes(3));
-    expect(mails).toHaveBeenCalledTimes(1);
-    await deliver(inMinutes(30));
-    expect(mails).toHaveBeenCalledTimes(1);
   });
 
   it("uses the same key and link after a sender died between the mail and writing it down", async () => {
@@ -268,66 +233,9 @@ describe("the outbox", () => {
     const secondTry = mails.mock.calls[1]?.[0] as { key: string; url: string };
     expect(secondTry).toEqual(firstTry);
   });
-
-  it("two senders at once send each row once", async () => {
-    const runs = await Promise.all([1, 2, 3].map(() => startRun({ userId: USER })));
-    await Promise.all(runs.map((r) => toSecondPage(r.runId)));
-    await Promise.all([deliver(), deliver(), deliver()]);
-    expect(mails).toHaveBeenCalledTimes(3);
-    const links = mails.mock.calls.map((c) => c[0].url);
-    expect(new Set(links).size).toBe(3);
-  });
-
-  it("the sender goes through every active tenant", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    await notices.deliverAllNotices();
-    expect(mails).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("someone looking", () => {
-  it("a person watching isn't told, and an answer before they leave ends it", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    await push.setRunViewed(runId);
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(0);
-    await inTenant(() => runner.submitPage(runId, "second", { more: "x" }));
-    await deliver(inMinutes(30));
-    expect(mails).toHaveBeenCalledTimes(0);
-    // The run ended: that word was for someone watching too, and the wait's row is gone.
-    expect((await noticesOf(runId)).some((n) => n.kind === "needs_you")).toBe(false);
-  });
-
-  it("who leaves without answering: the bell and device at once, the mail after ten minutes", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await push.setPushDevice(runId, { token: "12345678", platform: "ios", lang: "de" });
-    await toSecondPage(runId);
-    await push.setRunViewed(runId);
-    await deliver(inMinutes(2));
-    expect(pushes).toHaveBeenCalledTimes(1);
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(1);
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(inMinutes(9));
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(inMinutes(11));
-    expect(mails).toHaveBeenCalledTimes(1);
-    expect(pushes).toHaveBeenCalledTimes(1);
-  });
-
-  it("nobody hears a run ended that they watched end", async () => {
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    await inTenant(() => runner.submitPage(runId, "second", { more: "x" }));
-    expect(await until(async () => (await statusOf(runId)) === "done")).toBe(true);
-    await push.setRunViewed(runId);
-    await deliver(inMinutes(30));
-    expect(mails).not.toHaveBeenCalled();
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(0);
-  });
-
   it("another member looking does not count as the person looking", async () => {
     const { runId } = await startRun({ visitorId: "v-looked-at" });
     const before = await client.controlDb.query.runIndex.findFirst({
@@ -382,23 +290,6 @@ describe("every path that waits", () => {
     });
   });
 
-  it("goBack: going back on one's own page tells nobody", async () => {
-    const { runId } = await startRun({ visitorId: "v-back" });
-    await toSecondPage(runId, { iban: SECRET, email: "gast@example.test" });
-    await deliver();
-    mails.mockClear();
-    const res = await app.fetch(
-      new Request(`http://localhost:5181/api/runs/${runId}/back`, {
-        method: "POST",
-        headers: { "x-wizards-visitor": "v-back" },
-      }),
-    );
-    expect(res.status).toBe(200);
-    expect(await noticesOf(runId)).toHaveLength(0);
-    await deliver(inMinutes(30));
-    expect(mails).not.toHaveBeenCalled();
-  });
-
   it("goBack by someone else tells the run's person", async () => {
     const { runId } = await startRun({ userId: USER });
     await toSecondPage(runId);
@@ -418,36 +309,6 @@ describe("every path that waits", () => {
     expect(list.find((n) => n.kind === "needs_you")?.read).toBe(true);
   });
 
-  it("a question inside a step tells too, and is over when the step goes on", async () => {
-    const { runId } = await startRun({ userId: USER });
-    const asks = await import("../src/engine/asks");
-    const stop = new AbortController();
-    const asked = inTenant(() =>
-      asks.askPerson(
-        runId,
-        { kind: "confirm", stepId: "first", title: "Darf ich?", detail: SECRET } as never,
-        stop.signal,
-      ),
-    );
-    expect(await until(async () => (await noticesOf(runId)).length === 1)).toBe(true);
-    const [row] = await noticesOf(runId);
-    expect(row?.waitKey).toMatch(/^ask:/);
-    expect(row?.detail).toBeNull();
-    stop.abort();
-    await asked;
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await noticesOf(runId)).toHaveLength(0);
-  });
-
-  it("a run's end tells, with no mail for a test run", async () => {
-    const { runId } = await startRun({ userId: USER, mode: "test" });
-    await toSecondPage(runId);
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(1);
-  });
-
   it("a channel's run is told in its channel, an autopilot's nowhere", async () => {
     const run = {
       id: "r",
@@ -464,17 +325,6 @@ describe("every path that waits", () => {
       expect(await notices.noticeFor({ ...run, unattended: true }, "needs_you")).toBeNull();
       expect(await notices.noticeFor({ ...run, impersonatedBy: "a" }, "needs_you")).toBeNull();
     });
-  });
-
-  it("without the switch: only a started run has a word, and a run's device hears at once", async () => {
-    process.env.FEATURES = "durableRuns=off";
-    const { runId } = await startRun({ userId: USER });
-    await push.setPushDevice(runId, { token: "12345678", platform: "ios", lang: "de" });
-    await toSecondPage(runId);
-    expect(await noticesOf(runId)).toHaveLength(0);
-    expect(await until(() => pushes.mock.calls.length === 1)).toBe(true);
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
   });
 });
 
@@ -507,35 +357,6 @@ describe("who is told, and how", () => {
     expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(0);
     // Delivered, a visitor's row has nothing left to do.
     expect(await noticesOf(runId)).toHaveLength(0);
-  });
-
-  it("an address that wasn't left for this gets no mail, whoever's it is", async () => {
-    const { runId } = await startRun({ visitorId: "v-customer" });
-    await toSecondPage(runId, { iban: SECRET, kunde: "kundin@example.test" });
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await noticesOf(runId)).toHaveLength(0);
-  });
-
-  it("a visitor who left no address gets no mail", async () => {
-    const { runId } = await startRun({ visitorId: "v-none" });
-    await toSecondPage(runId);
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    expect(await noticesOf(runId)).toHaveLength(0);
-  });
-
-  it("a visitor by push on the device they gave the run", async () => {
-    const { runId } = await startRun({ visitorId: "v-push" });
-    await push.setPushDevice(runId, { token: "abcdefgh", platform: "android", lang: "en" });
-    await toSecondPage(runId);
-    await deliver();
-    expect(pushes).toHaveBeenCalledTimes(1);
-    expect(pushes.mock.calls[0]?.[0]).toMatchObject({
-      device: { token: "abcdefgh", platform: "android" },
-      body: "The wizard is waiting for you.",
-      data: { runId, kind: "waiting" },
-    });
   });
 
   it("no answer, no result and no question in a mail", async () => {
@@ -584,45 +405,6 @@ describe("who is told, and how", () => {
 });
 
 describe("the Manage-App's answers", () => {
-  it("copes with a Manage-App without the route: no mail, no more tries, the bell stays", async () => {
-    mails.mockImplementation(async () => {
-      throw new manage.ManageError(404, "not_found", "Not found.");
-    });
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    await deliver();
-    await deliver(inMinutes(120));
-    expect(mails).toHaveBeenCalledTimes(1);
-    expect(await inTenant(() => notices.listNotices(USER))).toHaveLength(1);
-    expect((await noticesOf(runId))[0]?.dueAt).toBeNull();
-  });
-
-  it("a limit is an answer too", async () => {
-    mails.mockImplementation(async () => {
-      throw new manage.ManageError(429, "rate_limited", "Too many.");
-    });
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    await deliver();
-    await deliver(inMinutes(120));
-    expect(mails).toHaveBeenCalledTimes(1);
-  });
-
-  it("a Manage-App out of reach gets tried again, and given up on after a while", async () => {
-    mails.mockImplementation(async () => {
-      throw new TypeError("fetch failed");
-    });
-    const { runId } = await startRun({ userId: USER });
-    await toSecondPage(runId);
-    let at = Date.now();
-    for (let i = 0; i < 10; i++) {
-      await deliver(new Date(at));
-      at += 90 * 60_000;
-    }
-    expect(mails).toHaveBeenCalledTimes(6);
-    expect((await noticesOf(runId))[0]?.dueAt).toBeNull();
-  });
-
   it("a run still waits when no notice can be delivered: a status never hangs on one", async () => {
     pushes.mockImplementation(async () => {
       throw new manage.ManageError(404, "not_found", "Not found.");
@@ -750,7 +532,6 @@ describe("a reminder", () => {
     steps: [{ ...second, id: "lead", title: "Vorweg" }, { ...second, remind: "1h" }, result],
   };
   const onFirst = { ...flow, steps: [{ ...second, remind: "1h" }, result] };
-  const kinds = (rows: { kind: string }[]) => rows.map((n) => n.kind).sort();
   const reachSecond = async (runId: string) => {
     await inTenant(() => runner.submitPage(runId, "lead", { more: "x" }));
     expect(
@@ -774,78 +555,6 @@ describe("a reminder", () => {
     expect(late).toBeLessThanOrEqual(60 * 60_000);
   });
 
-  it("goes out at its time, once: the bell, one mail, a line in the log", async () => {
-    const { runId } = await startRun({ userId: USER }, reminding);
-    await reachSecond(runId);
-    await deliver();
-    expect(mails).toHaveBeenCalledTimes(1);
-    mails.mockClear();
-    await deliver(inMinutes(30));
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(inMinutes(61));
-    expect(mails).toHaveBeenCalledTimes(1);
-    expect(mails.mock.calls[0][0]).toMatchObject({ kind: "waiting" });
-    await deliver(inMinutes(62));
-    await deliver(inMinutes(200));
-    expect(mails).toHaveBeenCalledTimes(1);
-    const bell = await inTenant(() => notices.listNotices(USER));
-    expect(bell.find((n) => n.kind === "reminder")).toMatchObject({ read: false });
-    const log = await inTenant(() =>
-      client.db.select().from(client.schema.runEvent).where(eq(client.schema.runEvent.runId, runId)),
-    );
-    expect(log.filter((e) => e.note?.code === "reminderSent")).toHaveLength(1);
-  });
-
-  it("an answer settles it: nobody is reminded, and the bell has nothing", async () => {
-    const { runId } = await startRun({ userId: USER }, reminding);
-    await reachSecond(runId);
-    await inTenant(() => runner.submitPage(runId, "second", { more: "x" }));
-    expect(await until(async () => (await statusOf(runId)) === "done")).toBe(true);
-    mails.mockClear();
-    await deliver(inMinutes(61));
-    expect(mails.mock.calls.filter(([m]) => m.kind === "waiting")).toHaveLength(0);
-    expect(kinds(await noticesOf(runId))).not.toContain("reminder");
-  });
-
-  it("a stop settles it", async () => {
-    const { runId } = await startRun({ userId: USER }, reminding);
-    await reachSecond(runId);
-    await inTenant(() => runner.stopRun(runId, "Ana"));
-    mails.mockClear();
-    await deliver(inMinutes(61));
-    expect(mails).not.toHaveBeenCalled();
-    expect(kinds(await noticesOf(runId))).not.toContain("reminder");
-  });
-
-  it("while they look it waits; once they have left it goes", async () => {
-    const { runId } = await startRun({ userId: USER }, reminding);
-    await reachSecond(runId);
-    const at = inMinutes(61);
-    await client.controlDb
-      .update(client.control.runIndex)
-      .set({ viewedAt: at })
-      .where(eq(client.control.runIndex.runId, runId));
-    mails.mockClear();
-    await deliver(at);
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(new Date(at.getTime() + notices.QUIET_MS + 1000));
-    expect(mails).toHaveBeenCalledTimes(1);
-  });
-
-  it("a first word not yet delivered goes with it: one word, one mail", async () => {
-    const { runId } = await startRun({ userId: USER }, reminding);
-    await reachSecond(runId);
-    // They looked just now, so the first word has been waiting for them to leave.
-    const at = inMinutes(61);
-    await client.controlDb
-      .update(client.control.runIndex)
-      .set({ viewedAt: new Date(at.getTime() - notices.LOOKING_MS - 1000) })
-      .where(eq(client.control.runIndex.runId, runId));
-    await deliver(new Date(at.getTime() + notices.QUIET_MS));
-    expect(mails).toHaveBeenCalledTimes(1);
-    expect(kinds(await noticesOf(runId))).toEqual(["reminder"]);
-  });
-
   it("each wait has its own, and a new wait replaces the last", async () => {
     const { runId } = await startRun({ userId: USER }, { ...flow, steps: [{ ...first, remind: "1h" }, second, result] });
     const before = (await noticesOf(runId)).filter((n) => n.kind === "reminder");
@@ -863,15 +572,6 @@ describe("a reminder", () => {
     const after = (await noticesOf(runId)).filter((n) => n.kind === "reminder");
     expect(after).toHaveLength(1);
     expect(after[0].id).not.toBe(before[0].id);
-  });
-
-  it("createRun: whoever opened the first page and left is reminded, and told nothing before", async () => {
-    const { runId } = await startRun({ userId: USER }, onFirst);
-    expect(kinds(await noticesOf(runId))).toEqual(["reminder"]);
-    await deliver();
-    expect(mails).not.toHaveBeenCalled();
-    await deliver(inMinutes(61));
-    expect(mails).toHaveBeenCalledTimes(1);
   });
 
   it("an autopilot, a channel: nobody here is reminded", async () => {

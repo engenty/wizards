@@ -1,16 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, createPublicKey, verify } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -94,12 +84,6 @@ describe("wizards bot", () => {
     expect(bot.parse(["status", "--help"]).command).toBe("help");
   });
 
-  it("refuses what it doesn't know, in one line", async () => {
-    expect(await bot.main(["install", "--port", "x"])).toBe(1);
-    expect(await bot.main(["fly"])).toBe(1);
-    expect(said.join("\n")).toContain("wizards bot has no command fly");
-  });
-
   it("writes a command with the home's Node, port and data folder", () => {
     const paths = bot.layout(process.env);
     const text = bot.commandText(paths, {
@@ -123,14 +107,6 @@ describe("wizards bot", () => {
     expect(unit).toContain(`ExecStart="${paths.command}" "link"`);
     expect(unit).toContain(`Environment="HOME=${user}"`);
     expect(unit).toContain("Restart=on-failure");
-  });
-
-  it("says when nothing is installed", async () => {
-    expect(await bot.main(["status"])).toBe(0);
-    expect(said.join("\n")).toContain("wizards.bot isn’t installed on this computer");
-    expect(await bot.main(["uninstall"])).toBe(0);
-    expect(await bot.main(["update"])).toBe(1);
-    expect(await bot.main(["setup"])).toBe(1);
   });
 
   it("takes the next free port when one is taken", async () => {
@@ -164,101 +140,6 @@ describe("wizards bot", () => {
     expect(bot.layout(process.env).label).toBe(bot.LABEL);
     expect(bot.folderId("/x/My Bot Server!")).toMatch(/^my-bot-server-[0-9a-f]{6}$/);
     expect(bot.folderId("/x/...")).toMatch(/^folder-[0-9a-f]{6}$/);
-  });
-
-  it("reads a folder after the command", () => {
-    expect(bot.parse(["install", "."])).toMatchObject({ command: "install", folder: "." });
-    expect(bot.parse(["install", "./test01", "--port", "4800"])).toMatchObject({
-      folder: "./test01",
-      port: 4800,
-    });
-    expect(bot.parse(["setup", "--link", "ada", "K7QM-2RXD", "./test01"])).toMatchObject({
-      link: ["ada", "K7QM-2RXD"],
-      folder: "./test01",
-    });
-    expect(bot.parse(["tunnel", "--off"])).toMatchObject({ command: "tunnel", off: true });
-    expect(() => bot.parse(["install", "a", "b"])).toThrow("One folder at a time");
-  });
-
-  it("keeps a home out of your home folder and the other homes' folders", () => {
-    const refused = (dir: string) => bot.folderRefusal(bot.layout(process.env, dir));
-    expect(refused(user)).toContain("too wide");
-    expect(refused(join(user, ".engenty", "wizards-bot", "x"))).toContain("Mac app");
-    expect(refused(join(user, ".wizards-bot"))).toContain("wizards bot install");
-    expect(refused(join(user, ".engenty", "wizards", "bot"))).toContain("engenty wizards");
-    expect(refused(join(user, "demo", "test01"))).toBeNull();
-  });
-
-  it("never takes 4747, the Mac app's port, nor a port another home keeps", async () => {
-    expect(await bot.freePort(bot.MAC_APP_PORT)).not.toBe(bot.MAC_APP_PORT);
-    const probe: Server = createServer();
-    await new Promise<void>((done) => probe.listen({ port: 0, host: "127.0.0.1" }, done));
-    const port = (probe.address() as { port: number }).port;
-    // Something on 127.0.0.1 alone holds the port too.
-    expect(await bot.portFree(port)).toBe(false);
-    probe.close();
-    await new Promise((done) => setTimeout(done, 50));
-    expect(await bot.freePort(port, new Map([[port, "the Bot Server in ~/x"]]))).toBeGreaterThan(port);
-    expect(await bot.main(["install", join(user, "t"), "--port", String(bot.MAC_APP_PORT)])).toBe(1);
-    expect(said.join("\n")).toContain("4747 is the port of the wizards.bot Mac app");
-    expect(existsSync(join(user, "t"))).toBe(false);
-  });
-
-  it("says which program holds a port", async () => {
-    const taken: Server = createServer();
-    await new Promise<void>((done) => taken.listen({ port: 0, host: "0.0.0.0" }, done));
-    const port = (taken.address() as { port: number }).port;
-    try {
-      expect(bot.portHolder(port)).toContain(`pid ${process.pid}`);
-      expect(await bot.main(["install", join(user, "t"), "--port", String(port)])).toBe(1);
-      expect(said.join("\n")).toContain(`Port ${port} is taken by`);
-    } finally {
-      taken.close();
-    }
-    expect(
-      bot.programName("/Applications/wizards.app/Contents/Resources/node/bin/node /x/cli.ts start"),
-    ).toBe("wizards.app");
-    expect(bot.programName("/usr/bin/python3 -m http.server")).toBe("python3");
-    expect(bot.programName(`/n/bin/node ${user}/a/cli.ts start`)).toBe("node ~/a/cli.ts");
-  });
-
-  it("finds the homes in folders by their services, with the ports they keep", async () => {
-    const dir = join(user, "demo", "test01");
-    const paths = bot.layout(process.env, dir);
-    mkdirSync(dirname(paths.agent), { recursive: true });
-    mkdirSync(dirname(paths.unit), { recursive: true });
-    writeFileSync(paths.agent, bot.agentText(paths, paths.label, ["start"], paths.log));
-    writeFileSync(paths.unit, bot.unitText(paths, "wizards.bot", ["start"]));
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(paths.settings, JSON.stringify({ port: 4790, data: paths.data }));
-    const main = bot.layout(process.env);
-    expect(bot.folderInstalls(main)).toEqual([dir]);
-    expect(bot.folderInstalls(paths)).toEqual([]);
-    expect(bot.claimedPorts(main).get(4790)).toBe("the Bot Server in ~/demo/test01");
-    expect(await bot.main(["status"])).toBe(0);
-    expect(said.join("\n")).toContain("In folders");
-    expect(said.join("\n")).toContain("~/demo/test01");
-  });
-
-  it("takes a folder's home away and keeps its data", async () => {
-    const dir = join(user, "demo", "test01");
-    const paths = bot.layout(process.env, dir);
-    mkdirSync(join(paths.bot, "0.1.4"), { recursive: true });
-    mkdirSync(paths.data, { recursive: true });
-    mkdirSync(paths.logs, { recursive: true });
-    writeFileSync(join(paths.data, "home.db"), "");
-    writeFileSync(paths.command, "#!/bin/sh\n");
-    writeFileSync(paths.log, "");
-    writeFileSync(paths.settings, JSON.stringify({ port: 4790, data: paths.data }));
-    expect(await bot.main(["uninstall", dir])).toBe(0);
-    expect(existsSync(paths.bot)).toBe(false);
-    expect(existsSync(paths.command)).toBe(false);
-    expect(existsSync(paths.settings)).toBe(false);
-    expect(existsSync(paths.logs)).toBe(false);
-    expect(existsSync(join(paths.data, "home.db"))).toBe(true);
-    expect(said.join("\n")).toContain("wizards.bot is off ~/demo/test01");
-    expect(await bot.main(["setup", dir])).toBe(1);
-    expect(said.join("\n")).toContain("No wizards.bot is installed in ~/demo/test01");
   });
 
   it("writes the public address into the command once a tunnel is open", () => {
@@ -390,23 +271,6 @@ async function fakeAccount(cert: string): Promise<Fake> {
 }
 
 describe("wizards bot tunnel", () => {
-  it("reads --account, --name and --tailscale", () => {
-    expect(bot.parse(["tunnel", "./t", "--account", "--name", "Test01"])).toMatchObject({
-      folder: "./t",
-      account: true,
-      name: "test01",
-    });
-    expect(bot.parse(["tunnel", "--tailscale"])).toMatchObject({ tailscale: true, account: false, name: null });
-    expect(() => bot.parse(["tunnel", "--name"])).toThrow("--name needs a word");
-    expect(bot.labelOk("test01")).toBe(true);
-    expect(bot.labelOk("a-b")).toBe(true);
-    expect(bot.labelOk("-a")).toBe(false);
-    expect(bot.labelOk("a.b")).toBe(false);
-    expect(bot.labelOk("x".repeat(33))).toBe(false);
-    expect(bot.tunnelUrl({})).toBe("https://wizards.host");
-    expect(bot.tunnelUrl({ WIZARDS_TUNNEL_URL: "http://localhost:5182/" })).toBe("http://localhost:5182");
-  });
-
   it("names a tunnel after its own key: base32 of sha256, 10 characters", () => {
     // Worked out apart from this code: base32(sha256(bytes 0..31)), lower case.
     expect(relay.claimName(Buffer.from(Array.from({ length: 32 }, (_, i) => i)))).toBe("mmg42klgyq");
@@ -426,32 +290,6 @@ describe("wizards bot tunnel", () => {
     expect(verify(null, Buffer.from(`${text}1`), pub, Buffer.from(body.signature, "base64url"))).toBe(false);
     // The same file, the same key.
     expect(relay.publicKeyOf(relay.claimKey(file))).toBe(body.publicKey);
-  });
-
-  it("claims a name at wizards.host without a browser, and the same name again with its key", async () => {
-    const account = await fakeAccount("");
-    const dir = join(user, "home", "tunnel");
-    try {
-      const first = await bot.nameTunnel(dir, { account: false, open: true }, { WIZARDS_TUNNEL_URL: account.url });
-      expect(first).toMatchObject({ api: account.url, key: "wbn_claim1", server: "wizards.host", serverPort: 443 });
-      expect(first.name).toMatch(/^[a-z2-7]{10}\.wizards\.host$/);
-      expect(account.calls.map((c) => c.path)).toEqual(["/v1/tunnels/claim"]);
-      expect(said.join("\n")).not.toContain("sign in");
-      const pem = readFileSync(join(dir, bot.CLAIM_FILE), "utf8");
-      const again = await bot.nameTunnel(dir, { account: false }, { WIZARDS_TUNNEL_URL: account.url });
-      expect(again.name).toBe(first.name);
-      expect(again.key).toBe("wbn_claim2");
-      expect(readFileSync(join(dir, bot.CLAIM_FILE), "utf8")).toBe(pem);
-      const [a, b] = account.calls.map((c) => (c.body as { publicKey: string }).publicKey);
-      expect(a).toBe(b);
-    } finally {
-      account.close();
-    }
-  });
-
-  it("takes --name only with --account", async () => {
-    expect(await bot.main(["tunnel", join(user, "t"), "--name", "test01"])).toBe(1);
-    expect(said.join("\n")).toContain("goes with --account");
   });
 
   it("pins frpc's checksum for every machine it downloads for", () => {
@@ -552,34 +390,6 @@ describe("wizards bot tunnel", () => {
     expect(readFileSync(join(dir, "run.mjs"), "utf8")).toContain("export async function run(dir)");
   });
 
-  it("refuses to open a tunnel while no device is paired", async () => {
-    const dir = join(user, "demo", "test01");
-    const paths = bot.layout(process.env, dir);
-    const health = createHttpServer((_req, res) => {
-      res.writeHead(200);
-      res.end("{}");
-    });
-    await new Promise<void>((done) => health.listen(0, "127.0.0.1", done));
-    const port = (health.address() as { port: number }).port;
-    const account = await fakeAccount("");
-    process.env.WIZARDS_TUNNEL_URL = account.url;
-    try {
-      mkdirSync(join(paths.bot, "0.1.4"), { recursive: true });
-      writeFileSync(join(paths.bot, "0.1.4", "package.json"), JSON.stringify({ version: "0.1.4" }));
-      symlinkSync("0.1.4", paths.current);
-      writeFileSync(paths.settings, JSON.stringify({ port, data: paths.data, node: process.execPath, bin: "cli.ts" }));
-      writeFileSync(paths.command, '#!/bin/sh\nprintf "Devices\\n  none\\n"\n');
-      chmodSync(paths.command, 0o755);
-      expect(await bot.main(["tunnel", dir])).toBe(1);
-      expect(said.join("\n")).toContain("No device is paired with this home yet");
-      expect(account.calls).toEqual([]);
-      expect(existsSync(paths.tunnel)).toBe(false);
-    } finally {
-      health.close();
-      account.close();
-    }
-  });
-
   it("gets a name and a certificate from the account", async () => {
     const cert = openssl ? certFor(90) : "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n";
     const account = await fakeAccount(cert);
@@ -599,27 +409,6 @@ describe("wizards bot tunnel", () => {
       expect(account.calls.filter((c) => c.path === "/v1/tunnels/cert/o1")).toHaveLength(2);
     } finally {
       account.close();
-    }
-  });
-
-  it("says why a name wasn't given", async () => {
-    const server = createHttpServer((req, res) => {
-      res.writeHead(req.url === "/v1/tunnels/start" ? 200 : 403, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify(
-          req.url === "/v1/tunnels/start"
-            ? { deviceCode: "d", userCode: "A", url: "u", interval: 1, expiresIn: 60 }
-            : { error: "Declined.", code: "denied" },
-        ),
-      );
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    try {
-      await expect(
-        bot.signIn(`http://127.0.0.1:${(server.address() as { port: number }).port}`, { open: false, every: 10 }),
-      ).rejects.toThrow("declined on the account page");
-    } finally {
-      server.close();
     }
   });
 

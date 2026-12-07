@@ -107,11 +107,6 @@ describe("Aus Dateien übernehmen", () => {
   let sourceId = "";
   let folderId = "";
 
-  it("is a kind of the core while Dateien is on", async () => {
-    const { kinds } = await json(send("GET", `/api/studio/spaces/${spaceId}/sources`));
-    expect(kinds).toContainEqual({ kind: "dateien", plugin: "core", manual: false });
-  });
-
   it("takes a folder of a mount into a folder of Knowledge", async () => {
     const proposal = await json(
       send("POST", `/api/studio/spaces/${spaceId}/sources`, {

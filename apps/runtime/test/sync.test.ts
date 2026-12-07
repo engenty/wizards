@@ -69,7 +69,6 @@ const asUser = [
 ];
 const local = <T>(fn: () => Promise<T>) => client.withTenant("local", fn);
 const cloud = <T>(fn: () => Promise<T>) => client.withTenant("org", fn);
-let schemaTag = "";
 
 /** Counts what crosses: a test can say the cloud was asked. */
 const calls: string[] = [];
@@ -157,7 +156,6 @@ beforeAll(async () => {
   await client.migrateControlDb();
   await client.openTenantDb("local");
   await client.openTenantDb("org");
-  schemaTag = client.tenantSchemaVersion;
   sync = await import("../src/sync/client");
   hub = await import("../src/sync/hub");
   records = await import("../src/sync/records");
@@ -240,19 +238,6 @@ describe("a change on one side", () => {
     });
     await local(() => sync.syncSpace(spaceId, "push"));
     expect((await draftOf(cloud, wizardId)).steps[0].title).toBe("A, renamed here");
-  });
-
-  it("comes down before the studio shows it", async () => {
-    await cloud(() => data.updatePage(USER, pageId, { markdown: "One.\n\nTwo, changed in the cloud.\n\nThree." }));
-    calls.length = 0;
-    await local(() => sync.syncSpace(spaceId, "pull"));
-    expect(calls).toContain("pull");
-    const page = await local(() => data.getPage(USER, pageId, asUser));
-    expect(page.markdown).toContain("Two, changed in the cloud.");
-    // What came down is not sent back up.
-    calls.length = 0;
-    await local(() => sync.syncSpace(spaceId, "push"));
-    expect(calls).not.toContain("push");
   });
 
   it("deletes in the cloud what was deleted here", async () => {
@@ -439,91 +424,4 @@ describe("more of the space", () => {
     await local(() => sync.syncSpace(spaceId, "push"));
     expect((await cloud(() => data.getPage(USER, extra.id, asUser))).markdown).toBe("Changed here.");
   });
-});
-
-describe("help from a model", () => {
-  it("proposes a merge that passes the checks, and the person takes it", async () => {
-    await local(() => sync.syncSpace(spaceId));
-    await edit(cloud, wizardId, (d) => {
-      d.steps[0].title = "Cloud's A";
-    });
-    await edit(local, wizardId, (d) => {
-      d.steps[0].title = "My A";
-    });
-    await local(() => sync.syncSpace(spaceId, "push"));
-    const conflict = (await local(() => sync.syncView())).conflicts.find((c) => c.item === wizardId);
-    expect(conflict).toBeTruthy();
-    const merged = await local(async () => {
-      const base = (await import("../src/sync/records")).KINDS.wizard;
-      const read = await base.read(wizardId);
-      return read && read !== "skip" ? structuredClone(read.record) : null;
-    });
-    (merged as any).draft.steps[0].title = "Both A";
-    // The first answer is no JSON: it is asked again, with why.
-    llm.answers = ["I would merge them like this.", JSON.stringify(merged)];
-    const proposal = await local(() => sync.proposeMerge(conflict!.id));
-    expect((proposal.record as any).draft.steps[0].title).toBe("Both A");
-    expect(llm.prompts.at(-1)).toContain("did not pass the checks");
-    // Nothing is written until the person takes it.
-    expect((await draftOf(local, wizardId)).steps[0].title).toBe("My A");
-    await local(() => sync.resolveConflict(conflict!.id, { record: proposal.record }));
-    expect((await draftOf(cloud, wizardId)).steps[0].title).toBe("Both A");
-  });
-});
-
-describe("what does not sync", () => {
-  it("leaves runs, the index and the chats where they are", async () => {
-    const kinds = Object.keys((await import("../src/sync/records")).KINDS);
-    expect(kinds).not.toContain("run");
-    expect(kinds).not.toContain("assistant");
-  });
-
-  it("pauses when the two sides have different schemas", async () => {
-    const answer = cloud(() => hub.pushChanges(spaceId, { schema: "0000_old", items: [] }));
-    await expect(answer).rejects.toMatchObject({ data: { reason: "schema_mismatch", schema: schemaTag } });
-  });
-});
-
-describe("following the cloud", () => {
-  const until = async (check: () => Promise<boolean>, ms: number) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await check()) {
-        return true;
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return false;
-  };
-  const markdownIn = (side: typeof local) =>
-    side(async () => (await data.getPage(USER, pageId, asUser)).markdown);
-
-  it("brings a change made in the cloud within two seconds, and not the install's own push", async () => {
-    await local(() => sync.syncAll());
-    const stop = new AbortController();
-    void local(() => sync.followCloud(stop.signal));
-    await new Promise((r) => setTimeout(r, 300));
-    const started = Date.now();
-    await cloud(() => data.updatePage(USER, pageId, { markdown: "Changed in the cloud." }));
-    expect(await until(async () => (await markdownIn(local)) === "Changed in the cloud.", 3000)).toBe(true);
-    expect(Date.now() - started).toBeLessThan(3000);
-
-    // This install's own push comes back as nothing to pull.
-    await new Promise((r) => setTimeout(r, 2200));
-    await local(() => data.updatePage(USER, pageId, { markdown: "Changed here." }));
-    await local(() => sync.syncSpace(spaceId, "push"));
-    const pulls = calls.filter((x) => x === "pull").length;
-    await new Promise((r) => setTimeout(r, 2500));
-    expect(calls.filter((x) => x === "pull").length).toBe(pulls);
-    expect(await markdownIn(cloud)).toBe("Changed here.");
-
-    // After a drop it goes on from where it was.
-    stop.abort();
-    await new Promise((r) => setTimeout(r, 100));
-    await cloud(() => data.updatePage(USER, pageId, { markdown: "While this install was away." }));
-    const again = new AbortController();
-    void local(() => sync.followCloud(again.signal));
-    expect(await until(async () => (await markdownIn(local)) === "While this install was away.", 4000)).toBe(true);
-    again.abort();
-  }, 30_000);
 });

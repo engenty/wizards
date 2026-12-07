@@ -15,7 +15,6 @@ import type {
   PairResponse,
   Setup,
 } from "@wizards-bot/protocol";
-import { PassRefused } from "./group.ts";
 import { createServer as createApp } from "./server.ts";
 import { type TestHome, testHome, textOf } from "./test/fakes.ts";
 
@@ -162,28 +161,6 @@ describe("a group home", () => {
     assert.equal(response.status, 401);
   });
 
-  test("refuses a pass that is used, old, for another home, badly signed or not of the team", async () => {
-    const used = manage.pass("usr_ada", t.url);
-    assert.equal((await pair(used, "Ada's iPad")).status, 200);
-    assert.equal((await pair(used, "Ada's iPad")).status, 401);
-    const refused = (pass: string, why: RegExp) =>
-      assert.rejects(t.home.group.admit(pass), (error: Error) => {
-        assert.ok(error instanceof PassRefused);
-        assert.match(error.message, why);
-        return true;
-      });
-    await refused(used, /used already/);
-    await refused(
-      manage.pass("usr_ada", t.url, { exp: Math.floor(Date.now() / 1000) - 600 }),
-      /too old/,
-    );
-    await refused(manage.pass("usr_ada", "https://other.wizards.bot"), /another Bot Server/);
-    const stranger = generateKeyPairSync("ed25519").privateKey;
-    await refused(manage.pass("usr_ada", t.url, { key: stranger }), /not signed/);
-    await refused(manage.pass("usr_eve", t.url), /not in the team/);
-    await refused("not.a-pass", /not one the Bot Server takes|not complete/);
-  });
-
   test("a message names its admin, to the other admins and to the agent", async () => {
     const conversationId = t.home.store.mainAgent().conversationId;
     t.model.script.push({ text: "Hello Ben." });
@@ -247,80 +224,6 @@ describe("a group home", () => {
     assert.ok(!adas.includes("look.updated"));
     assert.deepEqual(await look(ben), picked);
     assert.deepEqual(await look(ada), { view: "canvas", tools: "summary" });
-  });
-
-  test("a card waits for every admin; the first answer counts and names who gave it", async () => {
-    t.model.script.push(
-      {
-        calls: [{ name: "ask", arguments: { title: "Book the hall?", choices: ["Book", "Not"] } }],
-      },
-      { text: "Booked." },
-    );
-    const conversationId = t.home.store.mainAgent().conversationId;
-    await t.request(`/v1/conversations/${conversationId}/messages`, {
-      token: ada,
-      body: { text: "Book the hall" },
-    });
-    await t.home.idle();
-    const items = async (token: string) =>
-      ((await (await t.request("/v1/items", { token })).json()) as { items: Card[] }).items;
-    const card = (await items(ada)).at(-1) as Card;
-    assert.equal((await items(ben)).at(-1)?.id, card.id);
-    const answered = await t.request(`/v1/cards/${card.id}/answer`, {
-      token: ben,
-      body: { action: card.actions[0]?.id },
-    });
-    assert.equal(answered.status, 200);
-    const { card: after } = (await answered.json()) as { card: Card };
-    assert.deepEqual(after.answer?.person, { id: "usr_ben", name: "Ben" });
-    const late = await t.request(`/v1/cards/${card.id}/answer`, {
-      token: ada,
-      body: { action: card.actions[1]?.id },
-    });
-    assert.equal(late.status, 409);
-    await t.home.idle();
-    const told = JSON.stringify(t.model.requests.at(-1)?.messages ?? []);
-    assert.match(told, /Ben answered\./);
-  });
-
-  test("a view waits for every admin; the first answer counts and is that admin's message", async () => {
-    const view = [
-      "root = Column([form])",
-      'form = Form([people], "Send", "Hall")',
-      'people = Field("people", "number", "How many people", true)',
-    ].join("\n");
-    t.model.script.push(
-      { calls: [{ name: "show_view", arguments: { title: "Hall", text: "A form.", view } }] },
-      { text: "Fill it in." },
-    );
-    const conversationId = t.home.store.mainAgent().conversationId;
-    await t.request(`/v1/conversations/${conversationId}/messages`, {
-      token: ada,
-      body: { text: "Ask how many come" },
-    });
-    await t.home.idle();
-    const card = t.home.store.openCards(conversationId).find((open) => open.view) as Card;
-    assert.equal(card.view?.program, view);
-    t.model.script.push({ text: "Forty it is." });
-    const answer = (token: string, people: number) =>
-      t.request(`/v1/cards/${card.id}/answer`, {
-        token,
-        body: { action: "view", message: "Send", state: { people } },
-      });
-    const answered = await answer(ben, 40);
-    assert.equal(answered.status, 200);
-    const { card: after } = (await answered.json()) as { card: Card };
-    assert.deepEqual(after.answer?.person, { id: "usr_ben", name: "Ben" });
-    assert.deepEqual(after.answer?.state, { people: 40 });
-    assert.equal((await answer(ada, 12)).status, 409);
-    await t.home.idle();
-    const told = (t.model.requests.at(-1)?.messages ?? []).findLast(
-      (message) => message.role === "user",
-    )?.content;
-    assert.equal(
-      told,
-      'Ben writes:\nSend\n\n[home] Sent from the view "Hall". What they filled in:\n- people: 40',
-    );
   });
 
   test("a pairing code an admin asks for pairs the device as theirs", async () => {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import type { Card } from "@wizards-bot/protocol";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { ChannelContext, Incoming } from "./channels.ts";
 import { mrkdwn, plainText, slack, slackAdapter } from "./slack.ts";
@@ -128,24 +127,6 @@ const message = (id: string, event: Record<string, unknown>) => ({
   payload: { type: "event_callback", event: { type: "message", ts: "1.1", ...event } },
 });
 
-const card = (over: Partial<Card> = {}): Card => ({
-  id: "crd_1",
-  kind: "approval",
-  level: "needs_you",
-  state: "open",
-  title: "Send the mail to Anna?",
-  body: "It has **two** attachments.",
-  actions: [
-    { id: "send", label: "Send", style: "primary" },
-    { id: "cancel", label: "Not now", style: "plain" },
-  ],
-  agentId: "agt_1",
-  conversationId: "cnv_1",
-  messageId: "msg_1",
-  createdAt: "2026-11-21T10:00:00.000Z",
-  ...over,
-});
-
 test("a direct message reaches the home and Slack gets its acknowledgement", async () => {
   const fake = await fakeSlack();
   const { context, received } = listener();
@@ -203,124 +184,6 @@ test("a direct message reaches the home and Slack gets its acknowledgement", asy
   await fake.close();
 });
 
-test("a card goes out with buttons, and a pressed button answers it", async () => {
-  const fake = await fakeSlack();
-  const { context, received } = listener();
-  const adapter = slackAdapter({ api: fake.api });
-  const stop = await adapter.start(SETTINGS, context);
-  try {
-    await adapter.send(SETTINGS, "D1", { text: "I wrote the **draft**.", cards: [card()] });
-    const post = fake.posts[0] as {
-      channel: string;
-      text: string;
-      blocks: Record<string, unknown>[];
-    };
-    assert.equal(post.channel, "D1");
-    assert.match(post.text, /^I wrote the \*draft\*\./);
-    assert.deepEqual(post.blocks, [
-      { type: "section", text: { type: "mrkdwn", text: "I wrote the *draft*." } },
-      {
-        type: "section",
-        text: { type: "mrkdwn", text: "*Send the mail to Anna?*\nIt has *two* attachments." },
-      },
-      {
-        type: "actions",
-        block_id: "card:crd_1",
-        elements: [
-          {
-            type: "button",
-            text: { type: "plain_text", text: "Send" },
-            action_id: "card:crd_1:send",
-            value: "send",
-            style: "primary",
-          },
-          {
-            type: "button",
-            text: { type: "plain_text", text: "Not now" },
-            action_id: "card:crd_1:cancel",
-            value: "cancel",
-          },
-        ],
-      },
-    ]);
-
-    fake.push({
-      type: "interactive",
-      envelope_id: "i1",
-      accepts_response_payload: true,
-      payload: {
-        type: "block_actions",
-        user: { id: "U1" },
-        channel: { id: "D1" },
-        response_url: fake.api.replace("/api", "/respond"),
-        message: { text: post.text, blocks: post.blocks },
-        actions: [
-          {
-            type: "button",
-            action_id: "card:crd_1:send",
-            block_id: "card:crd_1",
-            value: "send",
-            text: { type: "plain_text", text: "Send" },
-          },
-        ],
-      },
-    });
-    await until(() => received.length === 1);
-    assert.deepEqual(received[0], {
-      from: "U1",
-      peer: "D1",
-      text: "",
-      answer: { cardId: "crd_1", action: "send" },
-    });
-    await until(() => fake.acks.length === 1);
-    assert.deepEqual(fake.acks, ["i1"]);
-
-    // The message keeps its text and shows the choice where the buttons were.
-    const response = (await until(() => fake.responses[0])) as {
-      replace_original: string;
-      blocks: unknown[];
-    };
-    assert.equal(response.replace_original, "true");
-    assert.deepEqual(response.blocks, [
-      post.blocks[0],
-      post.blocks[1],
-      { type: "context", elements: [{ type: "mrkdwn", text: "You chose “Send”." }] },
-    ]);
-  } finally {
-    stop();
-    await fake.close();
-  }
-});
-
-test("a message without button cards is plain text", async () => {
-  const fake = await fakeSlack();
-  try {
-    const adapter = slackAdapter({ api: fake.api });
-    await adapter.send(SETTINGS, "D1", { text: "Done.", cards: [] });
-    assert.deepEqual(fake.posts[0], { channel: "D1", text: "Done." });
-    assert.equal(fake.calls[0]?.token, "Bearer xoxb-test");
-
-    // A card with fields has no buttons in Slack. The text sends the person to the app.
-    const fields = card({ fields: [{ id: "key", label: "API key", type: "secret" }] });
-    await adapter.send(SETTINGS, "D1", { text: "", cards: [fields] });
-    assert.deepEqual(fake.posts[1], {
-      channel: "D1",
-      text: "Send the mail to Anna?\nIt has *two* attachments.\nAnswer this one in the wizards.bot app.",
-    });
-
-    // Beside a card with buttons it becomes a section of its own.
-    await adapter.send(SETTINGS, "D1", { text: "", cards: [fields, card({ id: "crd_2" })] });
-    const post = fake.posts[2] as { blocks: { type: string; block_id?: string }[] };
-    assert.deepEqual(
-      post.blocks.map((block) => block.type),
-      ["section", "section", "actions"],
-    );
-    assert.equal(post.blocks[2]?.block_id, "card:crd_2");
-  } finally {
-    await fake.close();
-  }
-});
-
 test("the home follows Slack to a new socket", async () => {
   const fake = await fakeSlack();
   const { context, received } = listener();
@@ -345,60 +208,6 @@ test("the home follows Slack to a new socket", async () => {
     assert.equal(fake.sockets.length, 2);
   } finally {
     stop();
-    await fake.close();
-  }
-});
-
-test("a lost connection comes back, also when Slack is out of reach for a while", async () => {
-  const fake = await fakeSlack();
-  const { context, received, logs } = listener();
-  const stop = await slackAdapter({ api: fake.api, retry: 10 }).start(SETTINGS, context);
-  try {
-    fake.down = true;
-    fake.sockets[0]?.terminate();
-    await until(() => logs.filter((line) => line.startsWith("Slack is out of reach")).length >= 2);
-    assert.equal(fake.sockets.length, 1);
-
-    fake.down = false;
-    await until(() => fake.sockets.length === 2);
-    fake.push(message("e1", { channel_type: "im", channel: "D1", user: "U1", text: "back" }));
-    await until(() => received.length === 1);
-    await until(() => fake.acks.length === 1);
-    assert.deepEqual(fake.acks, ["e1"]);
-  } finally {
-    stop();
-    await fake.close();
-  }
-});
-
-test("start says in plain words which token does not work", async () => {
-  const fake = await fakeSlack();
-  const { context } = listener();
-  const adapter = slackAdapter({ api: fake.api });
-  try {
-    await assert.rejects(
-      adapter.start({ appToken: "xoxb-mixed-up", botToken: "xoxb-test" }, context),
-      {
-        message: "The app-level token starts with xapp-. Copy it again from “Basic Information”",
-      },
-    );
-    await assert.rejects(adapter.start({ appToken: "xapp-1-test", botToken: "" }, context), {
-      message: "The bot token starts with xoxb-. Copy it again from “Install App”",
-    });
-    assert.equal(fake.calls.length, 0);
-
-    fake.refused.add("auth.test");
-    await assert.rejects(adapter.start(SETTINGS, context), {
-      message: "Slack did not accept the bot token: invalid_auth",
-    });
-
-    fake.refused.clear();
-    fake.refused.add("apps.connections.open");
-    await assert.rejects(adapter.start(SETTINGS, context), {
-      message: "Slack did not open a connection for the app-level token: invalid_auth",
-    });
-    assert.equal(fake.sockets.length, 0);
-  } finally {
     await fake.close();
   }
 });

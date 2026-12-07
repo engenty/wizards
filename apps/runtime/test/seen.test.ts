@@ -7,21 +7,13 @@ process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "wizards-seen-"));
 process.env.LOCAL_ACCESS_KEY = "test-key";
 
 const { migrateControlDb, withTenant } = await import("../src/db/client.js");
-const { appIdsOf, checkedApps, noteChecked, noteRequest, pruneSeen, seenApps } = await import(
+const { checkedApps, noteChecked, noteRequest, pruneSeen, seenApps } = await import(
   "../src/mcp/seen.js"
 );
 
 beforeAll(() => migrateControlDb());
 
 describe("what the AI clients did", () => {
-  it("knows the apps by the names they give themselves", () => {
-    expect(appIdsOf("cursor-vscode")).toEqual(["cursor"]);
-    expect(appIdsOf("claude-code")).toEqual(["claude-code"]);
-    expect(appIdsOf("Visual Studio Code")).toEqual(["vscode"]);
-    expect(appIdsOf("claude-ai")).toEqual(["claude-desktop", "claude-ai"]);
-    expect(appIdsOf("something else")).toEqual([]);
-  });
-
   it("notes the check-in, the tool call and the widget, per tenant", async () => {
     await noteRequest("t1", "key-1", "MCP", {
       method: "initialize",

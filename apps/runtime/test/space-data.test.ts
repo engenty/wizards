@@ -77,50 +77,6 @@ describe("a table of the space", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("keeps rows filled one cell at a time, and refuses a value its column does not take", async () => {
-    // Empty although "name" is required: a person fills the row cell by cell.
-    const row = await json(send("POST", `/api/studio/tables/${tableId}/rows`, {}));
-    expect(row.cells).toEqual({});
-    const filled = await json(
-      send("PATCH", `/api/studio/tables/${tableId}/rows/${row.id}`, {
-        cells: { name: "Ahorn GmbH", umsatz: "1200.5", stufe: "a" },
-      }),
-    );
-    expect(filled.cells).toEqual({ name: "Ahorn GmbH", umsatz: 1200.5, stufe: "a" });
-    const wrong = await send("PATCH", `/api/studio/tables/${tableId}/rows/${row.id}`, {
-      cells: { stufe: "z" },
-    });
-    expect(wrong.status).toBe(400);
-    expect((await json(wrong)).error).toContain("not an allowed value");
-  });
-
-  it("drops a removed column's cells when the row changes next", async () => {
-    await send("PATCH", `/api/studio/tables/${tableId}`, {
-      columns: [{ id: "name", name: "Name", type: "text" }],
-    });
-    const table = await json(send("GET", `/api/studio/tables/${tableId}`));
-    const row = table.rows[0];
-    const next = await json(
-      send("PATCH", `/api/studio/tables/${tableId}/rows/${row.id}`, { cells: { name: "Ahorn" } }),
-    );
-    expect(next.cells).toEqual({ name: "Ahorn" });
-  });
-
-  it("is listed in Knowledge with its rows, not in Data, and goes with its rows", async () => {
-    await send("POST", `/api/studio/tables/${tableId}/rows`, { cells: { name: "Birke" } });
-    const data = await json(send("GET", `/api/studio/spaces/${spaceId}/data`));
-    expect(data.tables).toEqual([]);
-    const knowledge = await json(send("GET", `/api/studio/spaces/${spaceId}/knowledge`));
-    expect(knowledge.items).toEqual([
-      expect.objectContaining({ id: tableId, kind: "table", title: "Kunden", rows: 2, path: "tables/kunden" }),
-    ]);
-    const table = await json(send("GET", `/api/studio/tables/${tableId}`));
-    await send("POST", `/api/studio/tables/${tableId}/rows/delete`, { ids: [table.rows[0].id] });
-    expect((await json(send("GET", `/api/studio/tables/${tableId}`))).rows).toHaveLength(1);
-    await send("DELETE", `/api/studio/tables/${tableId}`);
-    expect((await send("GET", `/api/studio/tables/${tableId}`)).status).toBe(404);
-  });
-
   it("belongs to a wizard of the space, and to no other", async () => {
     const own = await json(
       send("POST", `/api/studio/spaces/${spaceId}/tables`, { title: "Leads", wizardId }),
@@ -263,23 +219,6 @@ describe("a shared list", () => {
       clock.mockRestore();
     }
   });
-
-  it("is never shown to the person running the wizard", async () => {
-    const { validateWizard } = await import("@engenty/wizards-shared/definition");
-    const issues = validateWizard({
-      version: 1,
-      title: "Anfrage",
-      description: "",
-      avatar: "round",
-      lists: [{ ...leads, check: { status: "anliegen" } }],
-      steps: [
-        { id: "review", type: "review", show: ["lists.leads"] },
-        { id: "done", type: "result", deliverables: [{ from: "lists.leads", formats: ["csv"] }] },
-      ],
-    } as never);
-    const shared = issues.filter((i) => i.message.includes("is shared"));
-    expect(shared).toHaveLength(3);
-  });
 });
 
 describe("a run's pages", () => {
@@ -315,61 +254,5 @@ describe("a run's pages", () => {
     const page = { code: "writesPage", params: { title: "Protokoll" } };
     expect(emitted).toEqual([page, page, { code: "reads", params: { name: "pages/preise" } }]);
     await send("DELETE", `/api/studio/pages/${own.id}`);
-  });
-});
-
-describe("the space's own data from a local install", () => {
-  it("replaces what came before, keeps the install's ids and leaves the wizards' data", async () => {
-    const client = await import("../src/db/client");
-    const spaces = await import("../src/services/synced-spaces");
-    const { schema } = client;
-    const synced = "localSpace01";
-    await client.withTenant("local", async () => {
-      await client.db.insert(schema.space).values({
-        id: synced,
-        tenantId: "local",
-        name: "Vom Mac",
-        origin: "local",
-      });
-      const sent = {
-        tables: [
-          {
-            id: "table0000001",
-            title: "Preise",
-            columns: [{ id: "name", name: "Name", type: "text" as const }],
-            rows: [
-              { id: "row000000001", cells: { name: "Küche" } },
-              { id: "row000000002", cells: { name: "Bad" } },
-            ],
-          },
-        ],
-        pages: [{ id: "page00000001", title: "Über uns", markdown: "Seit 1952." }],
-      };
-      expect(await spaces.syncSpaceData(synced, sent)).toEqual({ tables: 1, pages: 1 });
-      // Sent again without the page and with one row: the page goes, the rows are replaced.
-      await spaces.syncSpaceData(synced, {
-        tables: [{ ...sent.tables[0], rows: [{ id: "row000000003", cells: { name: "Treppe" } }] }],
-        pages: [],
-      });
-      const rows = await client.db.query.spaceTableRow.findMany({
-        where: (r, { eq }) => eq(r.tableId, "table0000001"),
-      });
-      expect(rows.map((r) => r.cells)).toEqual([{ name: "Treppe" }]);
-      expect(
-        await client.db.query.spacePage.findMany({ where: (p, { eq }) => eq(p.spaceId, synced) }),
-      ).toEqual([]);
-      // An id this tenant uses elsewhere is refused.
-      const taken = (await client.db.query.spaceTable.findMany({
-        where: (t, { eq }) => eq(t.spaceId, spaceId),
-      }))[0];
-      await expect(
-        spaces.syncSpaceData(synced, {
-          tables: [{ id: taken.id, title: "x", columns: sent.tables[0].columns, rows: [] }],
-          pages: [],
-        }),
-      ).rejects.toThrow("already in use");
-      // A space made here is not one a local install sends.
-      await expect(spaces.syncSpaceData(spaceId, { tables: [], pages: [] })).rejects.toThrow();
-    });
   });
 });

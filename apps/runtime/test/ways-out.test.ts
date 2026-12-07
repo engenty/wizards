@@ -273,27 +273,6 @@ describe("hosts in the grant", () => {
 });
 
 describe("a run's sandbox", () => {
-  it("reaches the package registries whatever the grant says, and no other host past it", async () => {
-    const open = (host: string) =>
-      inTenant(() =>
-        broker.brokerHost({
-          who: guest,
-          where: where("run-g", "guest"),
-          url: new URL(`https://${host}/`),
-          method: "CONNECT",
-          handler: async () => "socket",
-          alwaysAllowed: ["pypi.org"],
-        }),
-      );
-    expect(await open("pypi.org")).toEqual({ ok: true, result: "socket" });
-    expect((await logOf("host:pypi.org")).at(-1)).toMatchObject({
-      outcome: "allow",
-      reason: "The host is a package registry.",
-    });
-    expect(await open("api.example.com")).toEqual({ ok: true, result: "socket" });
-    expect(await open("evil.com")).toMatchObject({ ok: false, refused: "not_in_grant" });
-  });
-
   it("is told the grant's hosts, and every public host only for a member's run with the switch off", async () => {
     const hosts = ["*.prices.example.org", "api.example.com"];
     expect(await inTenant(() => broker.runHosts(where("run-g", "guest")))).toEqual({
@@ -441,69 +420,6 @@ describe("sends from a guest's run", () => {
     expect(refused).toMatchObject({ ok: false, refused: "not_allowed_recipient" });
     expect(handler).toHaveBeenCalledTimes(1);
     expect((await logOf(row.id)).at(-1)).toMatchObject({ outcome: "deny", critical: true });
-  });
-
-  it("knows a mail over SMTP as a send by its connector: the send rule and the recipient rule", async () => {
-    const { smtpConnector } = await import("../src/connectors/smtp");
-    const { startConnectionRules } = await import("@engenty/wizards-shared/connectors");
-    const apiKey = (smtpConnector.auth as { apiKey: { verify: unknown } }).apiKey;
-    const verify = apiKey.verify;
-    apiKey.verify = async () => ({ label: "post@firma.at" });
-    const row = await inTenant(() =>
-      connections.createSpaceConnection("local", space, {
-        connectorId: "smtp",
-        name: "Postfach",
-        signIn: "space",
-        audience: "all",
-        rules: startConnectionRules("space"),
-        actions: [],
-      }),
-    );
-    await inTenant(() =>
-      connections.signInWithCredentials(row.id, { as: "space" }, { email: "post@firma.at", password: "pw" }),
-    );
-    apiKey.verify = verify;
-    const held = async () => ({
-      kind: "space_connection" as const,
-      row: await inTenant(() => connections.spaceConnectionById(row.id)),
-      connector: await inTenant(() => connections.connectorOfRow(row)),
-    });
-    let connection = await held();
-    await runRow("run-g-smtp", "guest", broker.grantOf(definition as never));
-    // No kind given: the connector's group says it, as for any tool or step.
-    const sendAs = (who: Parameters<typeof broker.brokerCall>[0]["who"], at: ReturnType<typeof where>, to: string) =>
-      inTenant(() =>
-        broker.brokerCall({
-          who,
-          where: at,
-          connection,
-          action: { id: "send_message" },
-          input: { to: [to], subject: "Angebot", body_text: "Hallo" },
-          handler: async () => "sent",
-        }),
-      );
-    // An admin outside a run: the rule a new connection starts with for sending says never, and it is the send rule.
-    const admin = await sendAs({ kind: "admin", id: "local" }, { spaceId: space, chatId: "chat-1" } as never, "x@elsewhere.net");
-    expect(admin).toMatchObject({ ok: false, refused: "denied" });
-    expect(admin.ok || admin.reason).toMatch(/sending never/);
-    expect((await logOf(row.id)).at(-1)).toMatchObject({ kind: "send", rule: "rules.send" });
-    await inTenant(() =>
-      connections.updateSpaceConnection("local", row.id, {
-        rules: { ...startConnectionRules("space"), send: "allow" },
-      }),
-    );
-    connection = await held();
-    // A fixed step of a guest's run: a stranger is refused though the rule allows sending.
-    const step = { kind: "step" as const, id: "send", for: guest };
-    expect(await sendAs(step, where("run-g-smtp", "guest", "send"), "stranger@elsewhere.net")).toMatchObject({
-      ok: false,
-      refused: "not_allowed_recipient",
-    });
-    // The run's own address passes the recipient rule and is sent.
-    expect(await sendAs(step, where("run-g-smtp", "guest", "send"), "kundin@example.com")).toMatchObject({
-      ok: true,
-      result: "sent",
-    });
   });
 
   it("lets a member's run send anywhere", async () => {

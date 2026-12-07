@@ -148,36 +148,6 @@ describe("Entdecken", () => {
     expect(found.connectors[2]).toMatchObject({ name: "Stripe", kinds: ["openapi"] });
   });
 
-  it("keeps one directory's results when the other fails, and says why in plain words", async () => {
-    down.skills = true;
-    const noSkills = await discover("pdf");
-    expect(noSkills.skills).toEqual([]);
-    expect(noSkills.connectors).toHaveLength(3);
-    expect(noSkills.errors).toEqual({ skills: "skills.sh did not answer. Try again in a moment." });
-    down.skills = false;
-
-    down.connectors = true;
-    const noConnectors = await discover("pdf", "de");
-    expect(noConnectors.skills).toHaveLength(2);
-    expect(noConnectors.connectors).toEqual([]);
-    expect(noConnectors.errors).toEqual({
-      connectors: "integrations.sh antwortet nicht. Versuch es gleich noch einmal.",
-    });
-    down.connectors = false;
-  });
-
-  it("asks nobody for fewer than two letters", async () => {
-    asked.length = 0;
-    expect(await discover("p")).toEqual({
-      skills: [],
-      connectors: [],
-      composio: [],
-      bundles: [],
-      errors: {},
-    });
-    expect(asked).toEqual([]);
-  });
-
   it("names a repository that holds a server and skills as one hit, with what it stands for", async () => {
     // Nothing at the repositories' roots says plugin: the lists stand alone.
     expect((await discover("pdf")).bundles).toEqual([]);

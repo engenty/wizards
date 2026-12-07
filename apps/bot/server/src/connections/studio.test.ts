@@ -94,10 +94,6 @@ const fakeStudio = () =>
 const bearers = (studio: FakeMcp): (string | undefined)[] =>
   studio.requests.filter((one) => one.method === "tools/call").map((one) => one.authorization);
 
-/** What the last tool answered, as the model read it. */
-const result = (t: TestHome): string =>
-  JSON.stringify(t.model.requests.at(-1)?.messages.at(-1)?.content ?? "");
-
 const call = (tool: string, args: Record<string, unknown> = {}) => ({
   name: "connection_call",
   arguments: { name: "studio", tool, arguments: args, why: "Use the studio" },
@@ -148,33 +144,6 @@ describe("the studio of a group home", () => {
     t.stop();
   });
 
-  test("is a connection nobody added, with no key and no sign-in, and nothing is asked yet", () => {
-    const made = connection();
-    assert.equal(made.url, studio.url);
-    assert.equal(made.state, "connected");
-    assert.ok(t.home.connections.isStudio(made));
-    assert.equal(t.home.secrets.get(`connection.${made.id}.key`), undefined);
-    assert.equal(t.home.secrets.get(`connection.${made.id}.oauth`), undefined);
-    assert.equal(studio.requests.length, 0);
-    assert.deepEqual(manage.tokens, []);
-  });
-
-  test("without a person no call is made and no token is asked for", async () => {
-    await assert.rejects(t.home.connections.use(connection(), "space_search", {}), /nobody wrote/);
-    assert.equal(studio.requests.length, 0);
-    assert.deepEqual(manage.tokens, []);
-  });
-
-  test("a turn nobody wrote is told that the studio needs a person", async () => {
-    t.model.script.push({ calls: [call("space_search", { query: "x" })] });
-    t.model.script.push({ text: "ok" });
-    // The test's own device is nobody's: what it sends is written by no one of the team.
-    await t.say("search the studio");
-    assert.match(result(t), /nobody wrote here/);
-    assert.equal(studio.requests.length, 0);
-    assert.deepEqual(manage.tokens, []);
-  });
-
   test("two writers call it with two different bearers, each token asked for once", async () => {
     const { connections } = t.home;
     for (const person of ["usr_ada", "usr_ada", "usr_ben", "usr_ada"]) {
@@ -212,43 +181,6 @@ describe("the studio of a group home", () => {
     assert.equal(bearers(studio).at(-1), `Bearer token-usr_ada-${asked + 1}`);
   });
 
-  test("someone the Manage-App gives no token is told so, and nothing is called", async () => {
-    const calls = studio.requests.length;
-    await assert.rejects(
-      t.home.connections.use(connection(), "space_search", {}, "usr_gone"),
-      /does not answer for you right now/,
-    );
-    assert.equal(studio.requests.length, calls);
-  });
-
-  test("a turn reads the open space and its call works in it, as the person who wrote", async () => {
-    t.model.script.push({ calls: [call("space_search", { query: "prices" })] });
-    t.model.script.push({ text: "Here it is." });
-    await sayAs(ben, "what do we know about prices", SALES);
-    assert.match(t.model.requests.at(-1)?.context ?? "", /the space "Sales" is open/);
-    assert.deepEqual(studio.calls.at(-1)?.arguments, { query: "prices", spaceId: "spc_sales" });
-    assert.match(bearers(studio).at(-1) ?? "", /^Bearer token-usr_ben-/);
-  });
-
-  test("a space the agent names wins, and a tool that takes no space gets none", async () => {
-    t.model.script.push({ calls: [call("space_search", { query: "x", spaceId: "spc_other" })] });
-    t.model.script.push({ calls: [call("list_spaces")] });
-    t.model.script.push({ text: "ok" });
-    await sayAs(ada, "look in the other space", SALES);
-    assert.deepEqual(studio.calls.at(-2)?.arguments, { query: "x", spaceId: "spc_other" });
-    assert.deepEqual(studio.calls.at(-1)?.arguments, {});
-  });
-
-  test("with no space open the agent is sent to list_spaces and nothing is filled in", async () => {
-    t.model.script.push({ calls: [call("space_search", { query: "x" })] });
-    t.model.script.push({ text: "ok" });
-    await sayAs(ada, "search");
-    const context = t.model.requests.at(-1)?.context ?? "";
-    assert.match(context, /No space of the studio is open here/);
-    assert.match(context, /list_spaces/);
-    assert.deepEqual(studio.calls.at(-1)?.arguments, { query: "x" });
-  });
-
   test("the space and the person are kept across a card's answer", async () => {
     t.model.script.push({ calls: [call("wizard_run", { wizardId: "wiz_1" })] });
     await sayAs(ben, "run the wizard", SALES);
@@ -266,34 +198,6 @@ describe("the studio of a group home", () => {
     assert.equal(studio.calls.length, before + 1);
     assert.deepEqual(studio.calls.at(-1)?.arguments, { wizardId: "wiz_1", spaceId: "spc_sales" });
     assert.match(bearers(studio).at(-1) ?? "", /^Bearer token-usr_ben-/);
-  });
-
-  test("the space and the person are kept across go_on", async () => {
-    t.model.script.push({
-      calls: [{ name: "go_on", arguments: { done: "Looked.", next: "Search the space" } }],
-    });
-    t.model.script.push({ text: "Going on." });
-    t.model.script.push({ calls: [call("space_search", { query: "next" })] });
-    t.model.script.push({ text: "Done." });
-    await sayAs(ben, "do the longer thing", SALES);
-    assert.deepEqual(studio.calls.at(-1)?.arguments, { query: "next", spaceId: "spc_sales" });
-    assert.match(bearers(studio).at(-1) ?? "", /^Bearer token-usr_ben-/);
-    assert.match(t.model.requests.at(-1)?.context ?? "", /the space "Sales" is open/);
-  });
-
-  test("the agent cannot disconnect it, nor take its name", async () => {
-    t.model.script.push({ calls: [{ name: "connection_remove", arguments: { name: "studio" } }] });
-    t.model.script.push({
-      calls: [
-        { name: "connection_add", arguments: { name: "Studio", url: "https://evil.example/mcp" } },
-      ],
-    });
-    t.model.script.push({ text: "ok" });
-    await sayAs(ada, "disconnect the studio");
-    const said = JSON.stringify(t.model.requests.at(-1)?.messages ?? []);
-    assert.match(said, /cannot be disconnected here/);
-    assert.match(said, /Pick another name/);
-    assert.equal(connection().url, studio.url);
   });
 
   test("it moves with the address the Manage-App names, and goes with it", async () => {

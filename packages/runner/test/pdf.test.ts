@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fileName, jsonContent, markdownContent, pdfDocument, ROBOTO } from "../src/pdf";
+import { fileName, markdownContent, pdfDocument, ROBOTO } from "../src/pdf";
 
 type Runs = { text: { text: string }[]; style?: string };
 
@@ -53,30 +53,6 @@ describe("a written output as pdfmake content", () => {
   it("writes a plain text as one paragraph, and raw HTML as its text", () => {
     expect(markdownContent("Nur ein Satz.")).toEqual([{ text: [{ text: "Nur ein Satz." }], style: "p" }]);
     expect(markdownContent("<div>Im <b>Tag</b></div>")).toEqual([{ text: "Im Tag", style: "p" }]);
-  });
-
-  it("lays a structured output out as the result page does: label, value, list, table", () => {
-    const content = jsonContent(
-      {
-        ok: true,
-        note: "Hallo\nWelt",
-        tags: ["a", "b"],
-        rows: [{ pos: "Fenster", preis: 1200 }, { pos: "Tür" }],
-      },
-      (key) => (key === "rows" ? "Positionen" : key),
-    );
-    expect(content[0]).toEqual({ text: "ok", style: "label" });
-    expect(content[1]).toEqual({ text: "Yes", style: "p" });
-    expect(content[3]).toEqual({ text: "Hallo\nWelt", style: "p" });
-    expect(content[5]).toEqual({ ul: ["a", "b"], style: "list" });
-    expect(content[6]).toEqual({ text: "Positionen", style: "label" });
-    const table = content[7] as { table: { body: unknown[][] } };
-    expect(table.table.body[0]).toEqual([
-      { text: "pos", style: "th" },
-      { text: "preis", style: "th" },
-    ]);
-    expect(table.table.body[2]).toEqual([{ text: "Tür" }, { text: "" }]);
-    expect(jsonContent("just text")).toEqual([{ text: '"just text"', style: "code" }]);
   });
 
   it("puts the title first and the wizard with the page number at the foot", () => {

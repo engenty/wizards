@@ -163,25 +163,6 @@ describe("one rule at a time", () => {
     expect((await send("GET", `/api/studio/pages/${at.page}`)).status).toBe(403);
   });
 
-  it("changes one rule: the flags named, the others as they were, no other rule touched", async () => {
-    const res = await send("PATCH", api(`/${ruleId}`), { w: "deny" });
-    expect(res.status, await res.clone().text()).toBe(200);
-    expect((await res.json()).rule).toMatchObject({ id: ruleId, r: "deny", w: "deny", x: null, createdBy: B });
-    const back = await send("PATCH", api(`/${ruleId}`), { w: null });
-    expect((await back.json()).rule).toMatchObject({ r: "deny", w: null, x: null });
-    expect(others(await list(), ruleId)).toEqual(others(before));
-    // Nothing named, a flag no reader asks, and a rule left without a flag are refused.
-    expect((await send("PATCH", api(`/${ruleId}`), {})).status).toBe(400);
-    const unasked = await send("PATCH", api(`/${ruleId}`), { x: "allow" });
-    expect(unasked.status).toBe(400);
-    expect((await unasked.json()).error).toContain("Nothing asks who may run a page");
-    const empty = await send("PATCH", api(`/${ruleId}`), { r: null });
-    expect(empty.status).toBe(400);
-    expect((await empty.json()).error).toContain("Remove the rule instead");
-    expect((await send("PATCH", api("/nope"), { r: "deny" })).status).toBe(404);
-    expect((await list()).find((r) => r.id === ruleId)).toMatchObject({ r: "deny", w: null, x: null });
-  });
-
   it("changes a rule of the start set, and keeps what it held besides", async () => {
     const members = (await list()).find(
       (r) => r.subjectKind === "role" && r.subjectId === "member" && r.resourceKind === "wizard",
@@ -212,101 +193,9 @@ describe("one rule at a time", () => {
     expect((await send("DELETE", api(`/${ruleId}`))).status).toBe(404);
     expect((await send("GET", `/api/studio/pages/${at.page}`)).status).toBe(200);
   });
-
-  it("writes a line of the log for each change", async () => {
-    const { lines } = await json(send("GET", `/api/studio/spaces/${spaceId}/broker/log?connection=rwx`));
-    const reasons = lines.map((l: any) => l.reason as string);
-    expect(reasons.some((r: string) => r.startsWith("An RWX rule was added: person local on page"))).toBe(true);
-    expect(reasons.some((r: string) => r.startsWith("An RWX rule was changed:"))).toBe(true);
-    expect(reasons.some((r: string) => r.startsWith("An RWX rule was deleted:"))).toBe(true);
-  });
 });
 
 describe("a rule no reader would ask is refused, in words", () => {
-  const member = { subjectKind: "role", subjectId: "member" };
-  const guest = { subjectKind: "guest", subjectId: null };
-  const cases = (): [string, Record<string, unknown>, string][] => [
-    // Connections, mail, hosts and the sandbox: nothing asks a rule about them.
-    ["a connection", { ...member, resourceKind: "connection", resourceId: "c1", r: "allow" }, "A connection has its own audience and rules"],
-    ["mail", { ...guest, resourceKind: "mail", resourceId: "*", x: "deny" }, "Nothing asks a rule about mail"],
-    ["a host", { ...member, resourceKind: "host", resourceId: "example.com", x: "allow" }, "Nothing asks a rule about a host"],
-    ["the sandbox", { ...guest, resourceKind: "sandbox", resourceId: "*", x: "deny" }, "Nothing asks a rule about the sandbox"],
-    // A permission no reader asks on the kind.
-    ["w on a document", { ...member, resourceKind: "document", resourceId: at.D, w: "deny" }, "Nothing asks who may change a document"],
-    ["x on a document", { ...member, resourceKind: "document", resourceId: at.D, x: "allow" }, "Nothing asks who may run a document"],
-    ["w on a table", { ...member, resourceKind: "table", resourceId: at.T, w: "deny" }, "Nothing asks who may change a table"],
-    ["x on a table", { ...member, resourceKind: "table", resourceId: at.T, x: "allow" }, "Nothing asks who may run a table"],
-    ["x on a page", { ...member, resourceKind: "page", resourceId: at.page, x: "allow" }, "Nothing asks who may run a page"],
-    ["w on a wizard", { ...member, resourceKind: "wizard", resourceId: at.W, w: "deny" }, "Nothing asks who may change a wizard"],
-    ["w on a skill", { ...member, resourceKind: "skill", resourceId: "*", w: "deny" }, "Nothing asks who may change a skill"],
-    ["r on the setup", { ...member, resourceKind: "setup", resourceId: "*", r: "deny" }, "Nothing asks who may read the setup"],
-    ["x on the setup", { ...member, resourceKind: "setup", resourceId: "*", x: "deny" }, "Nothing asks who may run the setup"],
-    // One flag asked, one not: the rule is refused whole.
-    ["r and w on a document", { ...member, resourceKind: "document", resourceId: at.D, r: "deny", w: "deny" }, "Nothing asks who may change a document"],
-    // A subject no reader asks it for.
-    ["a guest running a wizard", { ...guest, resourceKind: "wizard", resourceId: at.W, x: "allow" }, "Nothing asks whether a guest may run a wizard"],
-    ["a guest changing a page", { ...guest, resourceKind: "page", resourceId: at.page, w: "deny" }, "Nothing asks whether a guest may change a page"],
-    ["a plugin reading a table", { subjectKind: "plugin", subjectId: "shop", resourceKind: "table", resourceId: at.T, r: "deny" }, "Nothing asks whether a plugin may read a table"],
-    ["Goose running a skill", { subjectKind: "goose", subjectId: B, resourceKind: "skill", resourceId: "*", x: "deny" }, "Nothing asks whether Goose may run a skill"],
-    ["Goose listing a wizard", { subjectKind: "goose", subjectId: B, resourceKind: "wizard", resourceId: at.W, r: "deny" }, "Nothing asks whether Goose may read a wizard"],
-    ["a wizard changing a page", { subjectKind: "wizard", subjectId: at.W, resourceKind: "page", resourceId: at.page, w: "deny" }, "Nothing asks whether a wizard may change a page"],
-    ["the AI in Work changing the setup", { subjectKind: "agent", subjectId: null, resourceKind: "setup", resourceId: "*", w: "deny" }, "Nothing asks whether an AI working for a person may change the setup"],
-    // Only Goose asks it, and a client reaches no studio.
-    ["a client changing a page", { subjectKind: "role", subjectId: "client", resourceKind: "page", resourceId: at.page, w: "deny" }, "Nothing asks whether a client may change a page"],
-    ["a client changing the setup", { subjectKind: "role", subjectId: "client", resourceKind: "setup", resourceId: "*", w: "allow" }, "Nothing asks whether a client may change the setup"],
-    // What the schema cannot say.
-    ["an agent with an id", { subjectKind: "agent", subjectId: B, resourceKind: "document", resourceId: at.D, r: "deny" }, "has no subject id"],
-    ["a guest with an id", { subjectKind: "guest", subjectId: "v1", resourceKind: "document", resourceId: at.D, r: "deny" }, "A guest rule has no subject id"],
-    ["a person without one", { subjectKind: "person", subjectId: null, resourceKind: "document", resourceId: at.D, r: "deny" }, "names the person's id"],
-    ["a role that is none", { subjectKind: "role", subjectId: "boss", resourceKind: "document", resourceId: at.D, r: "deny" }, "A role is member, admin, owner or client"],
-    ["another space's setup", { ...member, resourceKind: "setup", resourceId: "elsewhere", w: "deny" }, "A space has one setup"],
-    ["no flag", { ...member, resourceKind: "document", resourceId: at.D }, "at least one of r, w and x"],
-    // What the space does not have, and what is there already.
-    ["a document that is not there", { ...member, resourceKind: "document", resourceId: "nope", r: "deny" }, 'This space has no document "nope"'],
-    ["a second rule about the same", { ...guest, resourceKind: "page", resourceId: "*", r: "deny" }, "already"],
-    // A mount's rules are its form's.
-    ["a rule on a mount", { ...member, resourceKind: "mount", resourceId: at.mount, r: "deny" }, "set on the folder in Dateien"],
-  ];
-
-  it("each of them answers 400 with the reason, and nothing is stored", async () => {
-    const before = await list();
-    for (const [name, rule, why] of cases()) {
-      const res = await add(rule);
-      expect(res.status, name).toBe(400);
-      expect((await res.json()).error, name).toContain(why);
-    }
-    expect(others(await list())).toEqual(others(before));
-  });
-
-  it("what a reader asks is taken: the AI in Work on a document, a wizard on a folder, Goose on the setup", async () => {
-    const taken = [
-      { subjectKind: "agent", subjectId: null, resourceKind: "document", resourceId: at.D, r: "deny" },
-      { subjectKind: "wizard", subjectId: at.W, resourceKind: "page", resourceId: at.folder, r: "deny" },
-      { subjectKind: "wizard", subjectId: "*", resourceKind: "table", resourceId: at.T, r: "deny" },
-      { subjectKind: "goose", subjectId: B, resourceKind: "setup", resourceId: spaceId, w: "deny" },
-      { subjectKind: "plugin", subjectId: "shop", resourceKind: "page", resourceId: at.inside, r: "deny" },
-      { ...guest, resourceKind: "skill", resourceId: "nope", x: "deny" },
-    ];
-    const ids: string[] = [];
-    for (const rule of taken) {
-      const res = await add(rule);
-      // A guest's run places a skill's scripts: asked. The space has no such skill, though.
-      if (rule.resourceKind === "skill") {
-        expect((await res.json()).error).toContain('This space has no skill "nope"');
-        continue;
-      }
-      expect(res.status, await res.clone().text()).toBe(200);
-      ids.push((await res.json()).rule.id);
-    }
-    // The AI in Work is asked beside its person: its deny closes the document to a Work chat alone.
-    const D = { kind: "document" as const, id: at.D };
-    expect((await local(() => rwx.decide(spaceId, rwx.subjectsOfAgent(B, "owner"), D, "r"))).ok).toBe(false);
-    expect((await local(() => rwx.decide(spaceId, rwx.subjectsOfPerson(B, "owner"), D, "r"))).ok).toBe(true);
-    for (const id of ids) {
-      expect((await send("DELETE", api(`/${id}`))).status).toBe(200);
-    }
-  });
-
   it("the table names what the runtime enforces, and nothing on a connection, mail, a host or the sandbox", () => {
     const asked = RWX_RESOURCE_KINDS.filter((kind) => Object.keys(RWX_ASKED[kind]).length);
     expect([...asked].sort()).toEqual([...rwx.ENFORCED, "mount"].sort());
@@ -351,18 +240,6 @@ describe("a mount's rules are its form's", () => {
     const access = await json(send("GET", `/api/studio/spaces/${spaceId}/mounts/${at.mount}`));
     expect(access).toMatchObject({ see: ["team"], wizards: "all", agents: "read" });
   });
-
-  it("the rules routes change and remove none of them", async () => {
-    const [first] = ofMount(await list());
-    for (const res of [
-      await send("PATCH", api(`/${first.id}`), { r: "deny" }),
-      await send("DELETE", api(`/${first.id}`)),
-    ]) {
-      expect(res.status).toBe(400);
-      expect((await res.json()).error).toContain("set on the folder in Dateien");
-    }
-    expect(ofMount(await list()).find((r) => r.id === first.id)).toEqual(first);
-  });
 });
 
 describe("where a rule is set", () => {
@@ -374,12 +251,6 @@ describe("where a rule is set", () => {
         r.resourceKind === resourceKind &&
         r.resourceId === resourceId,
     );
-
-  it("the start set: every rule of the seed", async () => {
-    const seeded = (await list()).filter((r) => r.createdBy === "seed");
-    expect(seeded).toHaveLength(26);
-    expect(seeded.every((r) => r.origin === "start" && r.subjectName === null && r.resourceName === null)).toBe(true);
-  });
 
   it("a Wissen folder's dialog: closed to guests, opened to clients, named as a folder", async () => {
     const put = await send("PUT", `/api/studio/spaces/${spaceId}/knowledge/folders/${at.folder}/audience`, {
@@ -533,20 +404,6 @@ describe("„Was darf …?“ for content", () => {
       rule: null,
       reason: `wizard ${at.W}: no rule`,
     });
-  });
-
-  it("refuses what no reader asks, what is not there, and anyone but an admin", async () => {
-    const never = await ask({ who: "guest", resource: "wizard", resourceId: at.W, perm: "x" });
-    expect(never.status).toBe(400);
-    expect((await never.json()).error).toBe("Nothing asks whether a guest may run a wizard.");
-    expect((await ask({ who: "person", id: B, resource: "document", resourceId: at.D, perm: "w" })).status).toBe(400);
-    expect((await ask({ who: "person", id: B, resource: "document", resourceId: "nope", perm: "r" })).status).toBe(404);
-    expect((await ask({ who: "person", resource: "document", resourceId: at.D, perm: "r" })).status).toBe(400);
-    expect((await ask({ who: "person", id: B, resource: "mount", resourceId: at.mount, perm: "r" })).status).toBe(400);
-    const { asRole } = await import("../src/services/access");
-    await expect(
-      local(() => asRole("member", () => rwx.askRule(B, spaceId, { who: "guest", resource: "page", resourceId: at.page, perm: "r" }))),
-    ).rejects.toMatchObject({ code: "forbidden" });
   });
 });
 

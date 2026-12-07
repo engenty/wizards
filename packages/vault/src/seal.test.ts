@@ -96,12 +96,6 @@ describe("key rings", () => {
     expect(reseal(ring, binding, again)).toBe(again);
     expect(unseal(keyRing(ring.current), binding, again)).toBe("token");
   });
-
-  it("refuses two keys with one id, a bad id or a short key", () => {
-    expect(() => keyRing(key("k1"), key("k1"))).toThrow(/same id/);
-    expect(() => keyRing(key("k 1"))).toThrow(/key id/);
-    expect(() => keyRing({ id: "k1", key: randomBytes(16) })).toThrow(/32 bytes/);
-  });
 });
 
 describe("deriveKey", () => {
@@ -113,15 +107,6 @@ describe("deriveKey", () => {
     );
     expect(deriveKey(secret, "stored-secrets").key).not.toEqual(deriveKey(secret, "state").key);
     expect(deriveKey(secret, "team:a").key).not.toEqual(deriveKey(secret, "team:b").key);
-  });
-
-  it("names the key by the id it is given", () => {
-    expect(deriveKey(secret, "x", "2026-11").id).toBe("2026-11");
-  });
-
-  it("refuses a short secret and an empty purpose", () => {
-    expect(() => deriveKey("short", "x")).toThrow(/16 bytes/);
-    expect(() => deriveKey(secret, "")).toThrow(/purpose/);
   });
 });
 

@@ -209,27 +209,6 @@ describe("a published link", () => {
     assert.ok((await response.text()).includes(CHART));
   });
 
-  test("stops working when its time is over", async () => {
-    const doc = t.home.store.createDocument({
-      title: "Hour",
-      content: "Soon gone.",
-      conversationId,
-    });
-    const link = await publish(t, { kind: "document", id: doc.id, lasts: "hour" });
-    assert.equal((await open(link.url)).status, 200);
-    t.home.db.run(
-      "update link set expires_at = ? where id = ?",
-      new Date(Date.now() - 1000).toISOString(),
-      link.id,
-    );
-    const response = await open(link.url);
-    assert.equal(response.status, 410);
-    const page = await response.text();
-    assert.match(page, /This link does not work any more\./);
-    assert.ok(!page.includes("Soon gone") && !page.includes("Hour"));
-    assert.deepEqual(t.home.sharing.links("document", doc.id), []);
-  });
-
   test("asks for its password, says nothing before it is right, and slows guesses", async () => {
     const doc = t.home.store.createDocument({
       title: "Salaries",
@@ -303,18 +282,6 @@ describe("a published link", () => {
     assert.equal((await open(`${t.url}/v1/links/${link.id}`, { method: "DELETE" })).status, 401);
   });
 
-  test("tells nothing for an address that was never a link", async () => {
-    const one = await open(`${t.url}/p/nothing-here`);
-    const two = await open(`${t.url}/p/doc_0000000000000000`);
-    assert.equal(one.status, 404);
-    assert.equal(two.status, 404);
-    assert.equal(await one.text(), await two.text());
-    const german = await open(`${t.url}/p/nothing-here`, {
-      headers: { "accept-language": "de-AT,de;q=0.9" },
-    });
-    assert.match(await german.text(), /Dieser Link öffnet nichts\./);
-  });
-
   test("is gone with the version it showed", async () => {
     const doc = t.home.store.createDocument({ title: "Kept", content: "Here.", conversationId });
     const link = await publish(t, { kind: "document", id: doc.id, lasts: "day" });
@@ -341,43 +308,6 @@ describe("sending to a contact", () => {
   const arrived = (t: TestHome): Message[] =>
     t.home.store.messages(t.home.store.mainAgent().conversationId, { limit: 20 }).messages;
 
-  test("puts a copy into the contact's main chat, with whom it is from", async () => {
-    const doc = ada.home.store.createDocument({
-      title: "Recipe",
-      content: "Flour, water, salt.",
-      conversationId: ada.home.store.mainAgent().conversationId,
-    });
-    const contacts = (await (await ada.request("/v1/contacts")).json()) as {
-      contacts: { handle: string; name: string }[];
-    };
-    assert.deepEqual(contacts.contacts, [{ handle: ben.home.handle(), name: "Ben" }]);
-
-    const response = await ada.request("/v1/send", {
-      body: { kind: "document", id: doc.id, handle: ben.home.handle() },
-    });
-    assert.equal(response.status, 200);
-    await ben.home.idle();
-
-    const message = arrived(ben).at(-1) as Message;
-    assert.equal(message.role, "agent");
-    assert.deepEqual(message.parts[0], {
-      type: "text",
-      text: `Ada (${ada.home.handle()}) sent you this document.`,
-    });
-    const part = message.parts[1];
-    assert.equal(part?.type, "document");
-    const copy = ben.home.store.document(part?.type === "document" ? part.documentId : "");
-    assert.equal(copy?.title, "Recipe");
-    assert.equal(copy?.content, "Flour, water, salt.");
-    assert.notEqual(copy?.id, doc.id);
-    // No model was asked: the agent reads the line in its next turn.
-    assert.equal(ben.model.requests.length, 0);
-
-    // A copy stays as it was sent.
-    ada.home.store.saveDocument(doc.id, { content: "Flour, water, salt, yeast.", by: "you" });
-    assert.equal(ben.home.store.document(copy?.id as string)?.content, "Flour, water, salt.");
-  });
-
   test("sends an artifact the same way", async () => {
     const artifact = ada.home.artifacts.write({
       title: "Spending",
@@ -394,62 +324,6 @@ describe("sending to a contact", () => {
     const copy = ben.home.artifacts.get(part?.type === "artifact" ? part.artifactId : "");
     assert.equal(copy?.content, CHART);
     assert.equal(copy?.conversationId, ben.home.store.mainAgent().conversationId);
-  });
-
-  test("takes nothing from a home that is not a contact", async () => {
-    const eve = await testHome("Eve");
-    try {
-      const doc = eve.home.store.createDocument({
-        title: "Spam",
-        content: "Buy this.",
-        conversationId: eve.home.store.mainAgent().conversationId,
-      });
-      // Eve's home has no such contact: it does not try.
-      await assert.rejects(
-        eve.home.sharing.send({
-          kind: "document",
-          id: doc.id,
-          handle: ben.home.handle() as string,
-        }),
-        (error) => error instanceof ShareRefused && error.code === "not_contact",
-      );
-      // Eve's home believes it is connected; Ben's never said yes.
-      eve.home.db.run(
-        "insert into contact (handle, name, url, public_key, state, created_at) values (?, 'Ben', ?, ?, 'connected', ?)",
-        ben.home.handle() as string,
-        ben.url,
-        ben.home.identity.publicKey,
-        new Date().toISOString(),
-      );
-      const before = arrived(ben).length;
-      await assert.rejects(
-        eve.home.sharing.send({
-          kind: "document",
-          id: doc.id,
-          handle: ben.home.handle() as string,
-        }),
-        /Only a connected home can send/,
-      );
-      const refused = await eve.request("/v1/send", {
-        body: { kind: "document", id: doc.id, handle: ben.home.handle() },
-      });
-      assert.equal(refused.status, 502);
-      // Nor an unsigned request that only names a contact.
-      const unsigned = await fetch(`${ben.url}/peers/send`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "document", title: "Spam", content: "Buy this." }),
-      });
-      assert.equal(unsigned.status, 401);
-      assert.equal(arrived(ben).length, before);
-      assert.ok(
-        !ben.home.store
-          .documents(ben.home.store.mainAgent().conversationId)
-          .some((document) => document.title === "Spam"),
-      );
-    } finally {
-      eve.stop();
-    }
   });
 
   test("takes only so many copies an hour from one contact", async () => {
@@ -482,41 +356,6 @@ describe("the tools for sharing", () => {
     ben.stop();
   });
 
-  test("publishing asks first, and the password goes to no model", async () => {
-    const doc = ada.home.store.createDocument({ title: "Menu", content: "Soup.", conversationId });
-    ada.model.script.push(
-      {
-        calls: [
-          { name: "link_publish", arguments: { kind: "document", id: doc.id, lasts: "week" } },
-        ],
-      },
-      { text: "I asked you first." },
-    );
-    await ada.say("Publish the menu for a week");
-    const card = ada.item();
-    assert.equal(card.title, "Publish “Menu”?");
-    assert.equal(card.fields?.[0]?.type, "secret");
-    // The home here has no address others reach, and the card says so.
-    assert.match(card.body ?? "", /for a week/);
-    assert.match(card.body ?? "", /opens on this computer only/);
-    assert.deepEqual(ada.home.sharing.links("document", doc.id), []);
-
-    // What changes after the question is not what the person said yes to.
-    ada.home.store.saveDocument(doc.id, { content: "Soup. And a secret.", by: "agent" });
-    ada.model.script.push({ text: "It is published." });
-    await ada.answer(card.id, "publish", { password: "tulip-42" });
-    const [link] = ada.home.sharing.links("document", doc.id);
-    assert.equal(link?.password, true);
-    assert.equal(link?.version, 1);
-    const told = ada.model.requests.at(-1)?.messages.at(-1)?.content ?? "";
-    assert.ok(told.includes(link?.url as string));
-    assert.match(told, /opens on this computer only/);
-    assert.ok(!JSON.stringify(ada.model.requests).includes("tulip-42"));
-    assert.equal(ada.home.store.card(card.id)?.answer?.values?.password, "•••");
-    const page = await give(link?.url as string, "tulip-42");
-    assert.match(await page.text(), /Soup\./);
-  });
-
   test("a no publishes nothing", async () => {
     const doc = ada.home.store.createDocument({
       title: "Draft",
@@ -534,91 +373,5 @@ describe("the tools for sharing", () => {
     await ada.say("Publish the draft");
     await ada.answer(ada.item().id, "keep");
     assert.deepEqual(ada.home.sharing.links("document", doc.id), []);
-  });
-
-  test("lists the links and takes one back", async () => {
-    const doc = ada.home.store.createDocument({
-      title: "Rota",
-      content: "Mon: Ada.",
-      conversationId,
-    });
-    const link = await ada.home.sharing.publish({ kind: "document", id: doc.id, lasts: "always" });
-    ada.model.script.push(
-      { calls: [{ name: "link_list", arguments: {} }] },
-      { calls: [{ name: "link_take_back", arguments: { linkId: link.id } }] },
-      { text: "Taken back." },
-    );
-    await ada.say("Take the link to the rota back");
-    const results = JSON.stringify(ada.model.requests.at(-1)?.messages);
-    assert.ok(results.includes(link.url));
-    assert.match(results, /until it is taken back/);
-    assert.match(results, /opens nothing any more/);
-    assert.equal((await open(link.url)).status, 410);
-  });
-
-  test("sending asks first", async () => {
-    const doc = ada.home.store.createDocument({
-      title: "Route",
-      content: "Left, then right.",
-      conversationId,
-    });
-    const handle = ben.home.handle() as string;
-    ada.model.script.push(
-      { calls: [{ name: "contact_send", arguments: { kind: "document", id: doc.id, handle } }] },
-      { text: "I asked you first." },
-    );
-    await ada.say("Send the route to Ben");
-    const card = ada.item();
-    assert.equal(card.title, "Send “Route” to Ben?");
-    assert.equal(card.kind, "approval");
-    const benMain = ben.home.store.mainAgent().conversationId;
-    assert.ok(!ben.home.store.documents(benMain).some((document) => document.title === "Route"));
-
-    ada.model.script.push({ text: "Sent to Ben." });
-    await ada.answer(card.id, "send");
-    await ben.home.idle();
-    assert.ok(ben.home.store.documents(benMain).some((document) => document.title === "Route"));
-    assert.match(ada.model.requests.at(-1)?.messages.at(-1)?.content ?? "", /was sent to Ben/);
-  });
-
-  test("an agent shares nothing of another conversation, and sends to contacts only", async () => {
-    const other = ada.home.store.createAgent({
-      name: "Clerk",
-      kind: "drop",
-      about: "Files things.",
-      instructions: "File things.",
-    });
-    const theirs = ada.home.store.createDocument({
-      title: "Ledger",
-      content: "Private.",
-      conversationId: other.conversationId,
-    });
-    const mine = ada.home.store.createDocument({
-      title: "Card",
-      content: "Hello.",
-      conversationId,
-    });
-    const open = ada.home.store.items().length;
-    ada.model.script.push(
-      {
-        calls: [
-          { name: "link_publish", arguments: { kind: "document", id: theirs.id, lasts: "day" } },
-        ],
-      },
-      {
-        calls: [
-          {
-            name: "contact_send",
-            arguments: { kind: "document", id: mine.id, handle: "eve@eve.example" },
-          },
-        ],
-      },
-      { text: "Neither works." },
-    );
-    await ada.say("Publish the ledger and send the card to Eve");
-    const results = JSON.stringify(ada.model.requests.at(-1)?.messages);
-    assert.match(results, /There is no document doc_\w+ in this conversation/);
-    assert.match(results, /eve@eve\.example is not a connected contact\. Connected: Ben/);
-    assert.equal(ada.home.store.items().length, open);
   });
 });

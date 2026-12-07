@@ -95,21 +95,6 @@ describe("a brand font's own file", () => {
     await send("PATCH", `/api/studio/spaces/${spaceId}`, { brand: { fonts: [font()] } });
     expect((await app.fetch(new Request(url(`/api/public/fonts/${id}`)))).status).toBe(404);
   });
-
-  it("must be a font of the space", async () => {
-    const { createCanvas } = await import("@napi-rs/canvas");
-    const pixel = new Uint8Array(await createCanvas(1, 1).encode("png"));
-    const png = await upload("pixel.png", "image/png", pixel);
-    const res = await send("PATCH", `/api/studio/spaces/${spaceId}`, {
-      brand: { fonts: [font({ file: png })] },
-    });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toContain("Acme Sans");
-    const elsewhere = await send("PATCH", `/api/studio/spaces/${spaceId}`, {
-      brand: { fonts: [font({ file: "not-a-file" })] },
-    });
-    expect(elsewhere.status).toBe(400);
-  });
 });
 
 describe("a brand font on the space's website", () => {

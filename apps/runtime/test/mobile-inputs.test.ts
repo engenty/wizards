@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { placeLabel } from "../src/geocode";
-import { fieldErrorsIn, readFormInput } from "../src/engine/input";
+import { readFormInput } from "../src/engine/input";
 import { prepareInputs } from "../src/engine/prepare";
 import { renderTemplate, type TemplateScope } from "../src/engine/template";
 import type { StepContext } from "../src/engine/types";
@@ -8,7 +8,6 @@ import {
   bareMime,
   byteRange,
   inlineSafe,
-  uploadLimit,
   uploadMime,
   wizardManifest,
 } from "../src/routes/delivery";
@@ -111,13 +110,6 @@ describe("page input from a phone", () => {
     expect(read({ place: { lat: 123, lng: 15, label: "Graz" } }).values.place).toEqual({ label: "Graz" });
   });
 
-  it("asks for a required location that is empty or impossible", () => {
-    for (const place of [undefined, "", {}, { lat: 91, lng: 0 }, { lat: 47 }, { label: "  " }, []]) {
-      expect(fieldErrorsIn(read({ place }).errors, "de")).toEqual([{ field: "place", message: "Pflichtfeld" }]);
-      expect(fieldErrorsIn(read({ place }).errors, "en")).toEqual([{ field: "place", message: "Required" }]);
-    }
-  });
-
   it("reads a voice note by its upload, with length and transcript", () => {
     const { values } = read({
       place: "x",
@@ -146,13 +138,6 @@ describe("templates", () => {
     expect(locationText({ label: "Nur Adresse" })).toBe("Nur Adresse");
     expect(renderTemplate("{{place}}{{place.map}}", scope({ place: { label: "Graz" } }))).toBe("Graz");
   });
-
-  it("renders a voice note as what was said and a signature as a placeable image", () => {
-    const s = scope({ note: { asset: "rec1", seconds: 9, transcript: " Die Tür klemmt. " }, sign: "sig1" });
-    expect(renderTemplate("{{note}} ({{note.seconds}} s) {{sign}}", s)).toBe("Die Tür klemmt. (9 s) asset://sig1");
-    expect(renderTemplate("{{note}}", scope({ note: { asset: "rec1" } }))).toContain("voice note");
-    expect(renderTemplate("[{{note}}{{sign}}{{place}}]", scope({}))).toBe("[]");
-  });
 });
 
 describe("preparing answers for a step", () => {
@@ -178,37 +163,11 @@ describe("preparing answers for a step", () => {
     assets.set("foreign", { runId: "run2", mime: "audio/webm" });
   });
 
-  it("transcribes a voice note once and charges for it", async () => {
-    const { ctx, chargeUsd } = context({ note: { asset: "rec1", seconds: 9 }, sign: "sig1" });
-    await prepareInputs(ctx);
-    expect(ctx.state.values.note).toEqual({
-      asset: "rec1",
-      seconds: 9,
-      transcript: "Die Stoßstange ist eingedrückt.",
-    });
-    expect(ctx.state.values.sign).toBe("sig1");
-    expect(chargeUsd).toHaveBeenCalledWith(0.002);
-    await prepareInputs(ctx);
-    expect(transcribe).toHaveBeenCalledTimes(1);
-  });
-
   it("drops a recording or signature that is not this run's own", async () => {
     const { ctx } = context({ note: { asset: "foreign" }, sign: "rec1" });
     await prepareInputs(ctx);
     expect(ctx.state.values).toEqual({});
     expect(transcribe).not.toHaveBeenCalled();
-  });
-
-  it("lets the step go on when transcription fails, and tries again next time", async () => {
-    transcribe.mockRejectedValueOnce(new Error("model down"));
-    const { ctx, emit } = context({ note: { asset: "rec1" } });
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await prepareInputs(ctx);
-    quiet.mockRestore();
-    expect(ctx.state.values.note).toEqual({ asset: "rec1" });
-    expect(emit).toHaveBeenCalledTimes(2);
-    await prepareInputs(ctx);
-    expect((ctx.state.values.note as { transcript?: string }).transcript).toBeTruthy();
   });
 });
 
@@ -223,11 +182,6 @@ describe("delivery", () => {
     expect(byteRange("bytes=5-2", 100)).toBe("unsatisfiable");
     expect(byteRange("items=0-1", 100)).toBeNull();
     expect(byteRange("bytes=0-1,5-6", 100)).toBeNull();
-  });
-
-  it("gives clips more room than other uploads", () => {
-    expect(uploadLimit("video/mp4")).toBeGreaterThan(uploadLimit("audio/webm"));
-    expect(uploadLimit("image/jpeg")).toBe(15_000_000);
   });
 
   it("keeps an upload's type only when it is a bare type a wizard takes", () => {

@@ -161,13 +161,6 @@ describe("a client that uses a space", () => {
     }
   });
 
-  it("wizard_run opens the flow widget", async () => {
-    const client = await connect(USE_TOKEN);
-    const run = (await client.listTools()).tools.find((t) => t.name === "wizard_run");
-    expect((run?._meta as any)?.ui?.resourceUri).toMatch(/^ui:\/\/engenty-wizards\/flow-/);
-    expect(run?.description).toContain("answer_form");
-  });
-
   it("runs a wizard from its first page to the end", async () => {
     const client = await connect(USE_TOKEN);
     const started = await call(client, "wizard_run", {

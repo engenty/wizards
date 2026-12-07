@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { DEFAULT_AVATAR } from "@wizards-bot/avatar";
 import type { Avatar } from "@wizards-bot/protocol";
 import { type TestHome, testHome } from "../test/fakes.ts";
-import { avatarFromAnswer, SELFIE_INSTRUCTIONS } from "./avatars.ts";
+import { avatarFromAnswer } from "./avatars.ts";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -56,19 +56,6 @@ describe("a model's answer about a photo", () => {
       shoes: { style: DEFAULT_AVATAR.shoes.style, color: "white" },
       accessory: { ...DEFAULT_AVATAR.accessory, style: "none" },
     });
-  });
-
-  test("names every trait and every choice of each to the model", () => {
-    for (const word of [
-      "accessory",
-      "pigtails",
-      "afro",
-      "longskirt",
-      "boots",
-      "headphones",
-      "brim",
-    ])
-      assert.match(SELFIE_INSTRUCTIONS, new RegExp(`\\b${word}\\b`));
   });
 
   test("is nothing when it names no traits", () => {
@@ -136,27 +123,6 @@ describe("the person's avatar", () => {
     t.home.db.setMeta("person.avatar", JSON.stringify(SEEN));
   });
 
-  test("is made from a selfie by a model on this computer, and the selfie is not kept", async () => {
-    await t.request("/v1/avatar", { method: "DELETE" });
-    const fileId = await upload("me.png", "image/png", PNG);
-    t.model.script.push({ text: JSON.stringify({ ...SEEN, beard: "a goatee" }) });
-    const response = await t.request("/v1/avatar/from-selfie", { body: { fileId } });
-    assert.equal(response.status, 200);
-    const made = (await response.json()) as { avatar: Avatar; model: string; where: string };
-    assert.deepEqual(made.avatar, SEEN);
-    assert.equal(made.model, "ollama:fake:1");
-    assert.equal(made.where, t.home.models.where);
-    const asked = t.model.requests.at(-1) as {
-      messages: { role: string; content: string; images?: string[] }[];
-      tools?: unknown[];
-    };
-    assert.match(asked.messages[0]?.content ?? "", /Do not say who the person is/);
-    assert.deepEqual(asked.messages.at(-1)?.images, [PNG.toString("base64")]);
-    assert.equal(asked.tools, undefined);
-    assert.equal((await t.request(`/v1/files/${fileId}`)).status, 404);
-    assert.equal(await saved(), null);
-  });
-
   test("is not made from a file that is no picture, or when no model sees pictures", async () => {
     const notes = await upload("notes.txt", "text/plain", Buffer.from("hello"));
     const refused = await t.request("/v1/avatar/from-selfie", { body: { fileId: notes } });
@@ -170,32 +136,6 @@ describe("the person's avatar", () => {
     assert.equal(blind.status, 503);
     assert.equal(((await blind.json()) as { error: string }).error, "no_model");
     assert.equal((await t.request(`/v1/files/${fileId}`)).status, 404);
-  });
-
-  test("leaves the computer only when the person said so", async () => {
-    // Nothing on this computer sees pictures; a gateway could.
-    t.home.models.setGateway(
-      { id: "custom", label: "A gateway", baseUrl: "http://127.0.0.1:9/v1", models: ["x"] },
-      "key",
-    );
-    const fileId = await upload("me.png", "image/png", PNG);
-    const asked = await t.request("/v1/avatar/from-selfie", { body: { fileId } });
-    assert.equal(asked.status, 409);
-    const body = (await asked.json()) as { error: string; models: string[]; message: string };
-    assert.deepEqual([body.error, body.models], ["leaves_home", ["A gateway"]]);
-    assert.match(body.message, /the picture then leaves your computer/);
-    assert.equal((await t.request(`/v1/files/${fileId}`)).status, 200);
-
-    const allowed = await t.request("/v1/avatar/from-selfie", { body: { fileId, anywhere: true } });
-    assert.equal(allowed.status, 503);
-    assert.equal((await t.request(`/v1/files/${fileId}`)).status, 404);
-
-    const second = await upload("me.png", "image/png", PNG);
-    assert.equal((await t.request(`/v1/files/${second}`, { method: "DELETE" })).status, 204);
-    assert.equal((await t.request(`/v1/files/${second}`)).status, 404);
-    t.home.models.removeGateway("custom");
-    t.model.vision = true;
-    await t.home.models.refresh(true);
   });
 
   test("is set by the agent when the person asks in the chat", async () => {

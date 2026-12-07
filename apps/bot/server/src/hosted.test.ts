@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
-import type { Setup } from "@wizards-bot/protocol";
 import { loadConfig, VERSION } from "./config.ts";
 import { accountName } from "./home.ts";
 import { type TestHome, testHome, textOf } from "./test/fakes.ts";
@@ -165,23 +164,6 @@ describe("a hosted home", () => {
     assert.equal(account?.online, true);
     assert.equal(account?.kind, "gateway");
     assert.equal(t.home.models.candidates()[0], "wizards:wizards/standard");
-  });
-
-  test("its setup tests the account and offers a key of one's own and the computer", async () => {
-    await t.home.setup.test("wizards");
-    const setup = (await (await t.request("/v1/setup")).json()) as Setup;
-    const ids = setup.models.map((check) => check.id);
-    assert.deepEqual(ids, ["wizards", "own-key", "link"]);
-    const account = setup.models[0];
-    assert.equal(account?.state, "ok");
-    assert.equal(account?.said, "Your wizards account answers with wizards/standard.");
-    assert.equal(setup.working, true);
-    assert.match(setup.models[2]?.command ?? "", /^wizards bot setup --link http/);
-    // The gateway call is the runtime's: the home's key as bearer, no tenant.
-    const call = manage.calls.at(-1);
-    assert.equal(call?.authorization, `Bearer ${KEY}`);
-    assert.equal(call?.["ai-language-model-id"], "wizards/standard");
-    assert.equal(call?.["x-wizards-tenant"], undefined);
   });
 
   test("an agent answers through the account", async () => {

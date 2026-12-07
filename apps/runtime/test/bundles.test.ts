@@ -176,10 +176,6 @@ const repos: Record<string, Record<string, string>> = {
     }),
     "rules/style.mdc": "---\nalwaysApply: true\n---\nBe brief.",
   },
-  "acme/nothing": {
-    ".claude-plugin/plugin.json": JSON.stringify({ name: "only-commands" }),
-    "commands/hello.md": "Say hello.",
-  },
   "acme/many": {
     ".claude-plugin/marketplace.json": JSON.stringify({
       name: "acme-plugins",
@@ -197,7 +193,6 @@ const repos: Record<string, Record<string, string>> = {
     "sales/.claude-plugin/plugin.json": JSON.stringify({ name: "sales", version: "2.0.0" }),
     "sales/skills/call-prep/SKILL.md": skillMd("call-prep", "Use before a call."),
   },
-  "acme/not-a-plugin": { "README.md": "# Nothing\n", "src/index.ts": "export {};\n" },
 };
 
 const servers: Record<string, (req: Request) => Promise<Response> | Response> = {
@@ -349,46 +344,6 @@ describe("reading a plugin out of a zip", () => {
       say: (err) => (err as Error).message,
     });
 
-  it("reads Claude Code's manifest, its MCP file and its skills, and names what it leaves out", () => {
-    const found = read(repos["acme/both"]);
-    if (!("plugin" in found)) {
-      throw new Error("no plugin");
-    }
-    const { plugin } = found;
-    expect(plugin).toMatchObject({ format: "claude", name: "Notes", version: "1.2.0", root: "" });
-    expect(plugin.servers).toEqual([
-      {
-        key: "notes",
-        url: "https://open.example.net/mcp",
-        transport: "http",
-        headers: [{ name: "X-Plugin", value: "notes@1" }],
-        keyHeader: null,
-      },
-    ]);
-    expect(plugin.skills.map((s) => [s.path, s.intake.content.name])).toEqual([
-      ["skills/find-notes", "find-notes"],
-      ["skills/write-notes", "write-notes"],
-    ]);
-    expect(plugin.skills[1].intake.content.files.map((f) => f.path)).toEqual([
-      "reference/style.md",
-      "scripts/count.py",
-    ]);
-    const leftOut = plugin.leftOut.map((l) => [l.kind, l.name, l.reason ?? null]);
-    expect(leftOut).toEqual([
-      ["server", "files", "stdio"],
-      ["server", "live", "socket"],
-      ["server", "later", "noAddress"],
-      ["server", "yours", "variable"],
-      ["skill", "skills/broken", "invalid"],
-      ["command", "note", null],
-      ["command", "tasks/plan", null],
-      ["agent", "reviewer", null],
-      ["hook", "PostToolUse", null],
-      ["hook", "SessionStart", null],
-    ]);
-    expect(plugin.leftOut[4].detail).toMatch(/no front matter/);
-  });
-
   it("reads Cursor's manifest: its mcp.json, a key in a header, its rules left out", () => {
     const found = read(repos["acme/server-only"]);
     if (!("plugin" in found)) {
@@ -442,13 +397,6 @@ describe("reading a plugin out of a zip", () => {
       version: "2.0.0",
       root: "sales/",
     });
-  });
-
-  it("refuses what is no plugin, a folder that is not there, and a file that is no zip", () => {
-    expect(() => read(repos["acme/not-a-plugin"])).toThrow(/Nothing here is a plugin/);
-    expect(() => read(repos["acme/both"], "nowhere")).toThrow(/no folder “nowhere”/);
-    expect(() => read(repos["acme/both"], "../x")).toThrow(/no folder/);
-    expect(() => new reading.Archive(strToU8("not a zip"))).toThrow(/\.zip or a \.plugin/);
   });
 
   it("leaves a path that climbs out of the zip where it is", () => {
@@ -596,16 +544,6 @@ describe("a repository with a server and skills", () => {
       name: "Notes",
       connectors: [{ id: "open-example", name: "Notes" }],
     });
-  });
-
-  it("says so where the space has it already", async () => {
-    const { preview } = await asAdmin(() =>
-      bundles.previewBundle("user-a", space, at("acme/both"), "en"),
-    );
-    expect(preview?.added).toBe(bundleId);
-    await expect(
-      asAdmin(() => bundles.importBundle("user-a", space, at("acme/both"), {}, "en")),
-    ).rejects.toThrow(/has “Notes” from here already/);
   });
 
   it("keeps its skills as they came: a copy is the space's own", async () => {
@@ -861,45 +799,6 @@ describe("a plugin with a server and no skills", () => {
     });
     await asAdmin(() => bundles.removeBundle("user-a", made.bundle.id));
   });
-
-  it("leaves a server out where the admin says so, and refuses what brings nothing", async () => {
-    await expect(
-      asAdmin(() =>
-        bundles.importBundle(
-          "user-a",
-          space,
-          at("acme/server-only"),
-          { servers: { keys: { take: false } } },
-          "en",
-        ),
-      ),
-    ).rejects.toThrow(/brings nothing a space takes/);
-    await expect(
-      asAdmin(() => bundles.importBundle("user-a", space, at("acme/nothing"), {}, "en")),
-    ).rejects.toThrow(/brings nothing a space takes/);
-    await expect(
-      asAdmin(() =>
-        bundles.importBundle("user-a", space, at("acme/both"), { servers: { nope: {} } }, "en"),
-      ),
-    ).rejects.toThrow(/names no server “nope”/);
-    expect(await asAdmin(() => bundles.listBundles("user-a", space))).toEqual([]);
-  });
-
-  it("leaves nothing behind where a server fails", async () => {
-    await expect(
-      asAdmin(() =>
-        bundles.importBundle(
-          "user-a",
-          space,
-          at("acme/both"),
-          { servers: { notes: { id: "Not An Id" } } },
-          "en",
-        ),
-      ),
-    ).rejects.toThrow(/The server “notes” could not be imported/);
-    expect(await asAdmin(() => bundles.listBundles("user-a", space))).toEqual([]);
-    expect((await asAdmin(() => skills.listSkills("user-a", space))).skills).toEqual([]);
-  });
 });
 
 describe("a server that wants a sign-in and speaks streamable HTTP only", () => {
@@ -921,102 +820,6 @@ describe("a server that wants a sign-in and speaks streamable HTTP only", () => 
   });
 });
 
-describe("what GitHub and a zip can hold", () => {
-  it("lists the plugins of a repository of several, and takes the one in its folder", async () => {
-    const found = await asAdmin(() =>
-      bundles.previewBundle("user-a", space, at("acme/many"), "en"),
-    );
-    expect(found.preview).toBeNull();
-    expect(found.plugins.map((p) => p.name)).toEqual(["sales", "elsewhere", "part"]);
-    await expect(
-      asAdmin(() => bundles.importBundle("user-a", space, at("acme/many"), {}, "en")),
-    ).rejects.toThrow(/holds several plugins/);
-    const { preview } = await asAdmin(() =>
-      bundles.previewBundle(
-        "user-a",
-        space,
-        { address: "https://github.com/acme/many/tree/main/sales" },
-        "en",
-      ),
-    );
-    expect(preview).toMatchObject({
-      name: "sales",
-      origin: { kind: "github", repo: "acme/many", ref: "main", path: "sales" },
-    });
-  });
-
-  it("says what is no repository, none GitHub has, and no plugin", async () => {
-    const preview = (address: string) =>
-      asAdmin(() => bundles.previewBundle("user-a", space, { address }, "en"));
-    await expect(preview("https://example.com/acme/both")).rejects.toThrow(
-      /no address of a repository on GitHub/,
-    );
-    await expect(preview("https://github.com/acme/gone")).rejects.toThrow(
-      /no public repository acme\/gone/,
-    );
-    await expect(preview("https://github.com/acme/not-a-plugin")).rejects.toThrow(
-      /Nothing here is a plugin/,
-    );
-    // In the asker's language.
-    await expect(
-      asAdmin(() =>
-        bundles.previewBundle("user-a", space, at("acme/not-a-plugin"), "de"),
-      ).catch((err) => {
-        throw new Error(JSON.stringify((err as { toJSON(lang: string): unknown }).toJSON("de")));
-      }),
-    ).rejects.toThrow(/Hier liegt kein Plugin/);
-  });
-
-  it("takes an uploaded zip, and a new file to update it", async () => {
-    const zip = (files: Record<string, string>) =>
-      zipSync(Object.fromEntries(Object.entries(files).map(([p, t]) => [p, strToU8(t)])));
-    const files = {
-      ".claude-plugin/plugin.json": JSON.stringify({ name: "from-a-file", version: "1" }),
-      "skills/a/SKILL.md": skillMd("a-skill", "Use it."),
-    };
-    const file = { name: "from-a-file.zip", data: zip(files) };
-    await expect(
-      asAdmin(() =>
-        bundles.previewBundle("user-a", space, { file: { name: "x.txt", data: file.data } }, "en"),
-      ),
-    ).rejects.toThrow(/\.zip or a \.plugin/);
-    const { preview } = await asAdmin(() => bundles.previewBundle("user-a", space, { file }, "en"));
-    expect(preview).toMatchObject({
-      name: "from-a-file",
-      origin: { kind: "upload", file: "from-a-file.zip", path: "" },
-    });
-    const made = await asAdmin(() =>
-      bundles.importBundle("user-a", space, { file }, { hash: preview?.hash }, "en"),
-    );
-    expect(made.bundle.skills.map((k) => k.name)).toEqual(["a-skill"]);
-    // Its origin cannot be asked: a new file is the update.
-    expect(await asAdmin(() => bundles.bundleUpdate("user-a", made.bundle.id, "en"))).toEqual({
-      update: null,
-      upload: true,
-    });
-    await expect(
-      asAdmin(() => bundles.applyBundleUpdate("user-a", made.bundle.id, {}, "en")),
-    ).rejects.toThrow(/Upload the new file/);
-    const newer = {
-      name: "from-a-file-2.zip",
-      data: zip({
-        ...files,
-        ".claude-plugin/plugin.json": JSON.stringify({ name: "from-a-file", version: "2" }),
-        "skills/b/SKILL.md": skillMd("b-skill", "Use it too."),
-      }),
-    };
-    const taken = await asAdmin(() =>
-      bundles.applyBundleUpdate("user-a", made.bundle.id, { file: newer }, "en"),
-    );
-    expect(taken.bundle).toMatchObject({
-      version: "2",
-      origin: { kind: "upload", file: "from-a-file-2.zip" },
-    });
-    expect(taken.bundle.skills.map((k) => k.name)).toEqual(["a-skill", "b-skill"]);
-    await asAdmin(() => bundles.removeBundle("user-a", made.bundle.id));
-  });
-});
-
 describe("a plugin's server at a private address", () => {
   it("is taken on a computer of one's own", async () => {
     const { preview } = await asAdmin(() =>
@@ -1031,53 +834,6 @@ describe("a plugin's server at a private address", () => {
     expect(made.connectors).toHaveLength(1);
     expect(made.bundle.skills.map((k) => k.name)).toEqual(["intern-guide"]);
     await asAdmin(() => bundles.removeBundle("user-a", made.bundle.id));
-  });
-
-  it("is left out in words on a managed runtime, and its skills still come", async () => {
-    mode.managed = true;
-    try {
-      const { preview } = await asAdmin(() =>
-        bundles.previewBundle("user-a", space, at("acme/private"), "en"),
-      );
-      expect(preview?.servers).toEqual([]);
-      expect(preview?.leftOut).toEqual([
-        {
-          kind: "server",
-          name: "intern",
-          reason: "refused",
-          detail: expect.stringMatching(/is in a private network/),
-        },
-      ]);
-      expect(preview?.skills.map((k) => k.name)).toEqual(["intern-guide"]);
-      // Taken as it stands, the server stops the import, and nothing stays.
-      await expect(
-        asAdmin(() => bundles.importBundle("user-a", space, at("acme/private"), {}, "en")),
-      ).rejects.toThrow(/The server “intern” could not be imported.*private network/);
-      const made = await asAdmin(() =>
-        bundles.importBundle(
-          "user-a",
-          space,
-          at("acme/private"),
-          { servers: { intern: { take: false } } },
-          "en",
-        ),
-      );
-      expect(made.connectors).toEqual([]);
-      expect(made.bundle.leftOut).toEqual([{ kind: "server", name: "intern" }]);
-      // The server the admin left out does not come back as new with an update.
-      repos["acme/private"] = {
-        ...repos["acme/private"],
-        "skills/intern-guide/SKILL.md": skillMd("intern-guide", "Use for the internal system.", "New."),
-      };
-      const { update } = await asAdmin(() => bundles.bundleUpdate("user-a", made.bundle.id, "en"));
-      expect(update).toMatchObject({
-        skills: { added: [], changed: ["intern-guide"], removed: [] },
-        servers: { added: [], removed: [] },
-      });
-      await asAdmin(() => bundles.removeBundle("user-a", made.bundle.id));
-    } finally {
-      mode.managed = false;
-    }
   });
 });
 

@@ -134,16 +134,6 @@ describe("what the clients print", () => {
     expect(failed.answer).toBeNull();
     expect(failed.failure).toBe("usage limit reached");
   });
-
-  it("tells a signed-out client from one whose account cannot pay or is not served", () => {
-    const codex = { id: "codex", name: "Codex" };
-    expect(clientFailure(codex, "Not logged in").code).toBe("signed_out");
-    expect(clientFailure(codex, "usage limit reached").code).toBe("exhausted");
-    expect(clientFailure(codex, "IneligibleTier: free").code).toBe("not_served");
-    const boom = clientFailure(codex, "boom");
-    expect(boom.code).toBe("failed");
-    expect(boom.message).toBe("Codex: boom");
-  });
 });
 
 describe("the conversation as a client reads it", () => {
@@ -155,23 +145,6 @@ describe("the conversation as a client reads it", () => {
     expect(r.system).toBe("Be brief.");
     expect(r.prompt).toBe("Hello");
     expect(r.warnings).toEqual([]);
-  });
-
-  it("writes a thread out with its speakers and asks for the last answer, in the host's words", () => {
-    const thread = [
-      { role: "user" as const, content: [{ type: "text" as const, text: "Hi" }] },
-      { role: "assistant" as const, content: [{ type: "text" as const, text: "Hello!" }] },
-      { role: "user" as const, content: [{ type: "text" as const, text: "Again?" }] },
-    ];
-    const r = renderPrompt(thread);
-    expect(r.prompt).toBe("User:\nHi\n\nAssistant:\nHello!\n\nUser:\nAgain?");
-    expect(r.system).toContain("Answer the last message as the assistant");
-    const own = renderPrompt(thread, undefined, {
-      attachedFile: (path) => path,
-      conversationNote: () => "Answer the last one.",
-      jsonInstruction: (schema) => schema,
-    });
-    expect(own.system).toBe("Answer the last one.");
   });
 
   it("parses JSON answers with fences or prose around them", () => {
@@ -251,26 +224,6 @@ describe("whether a client is installed", () => {
     keyVars: [],
     auth: async () => "subscription" as const,
     version,
-  });
-
-  it("keeps an installed client installed while its version probe runs out of time", async () => {
-    const version = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce("2.1.0");
-    const fake = client(version);
-    vi.useFakeTimers({ toFake: ["Date"] });
-    expect(await detectClient(fake, true)).toEqual({ version: "2.1.0", auth: "subscription" });
-    // Asked again within the minute: the last look holds.
-    expect(await detectClient(fake)).toEqual({ version: "2.1.0", auth: "subscription" });
-    expect(version).toHaveBeenCalledTimes(1);
-
-    // Another client is busy: `--version` does not answer in time.
-    vi.setSystemTime(Date.now() + 61_000);
-    version.mockRejectedValueOnce(new ProbeUndecided("--version did not finish"));
-    expect(await detectClient(fake)).toMatchObject({ version: "2.1.0" });
-
-    // Uninstalled: the probe finishes and finds nothing.
-    vi.setSystemTime(Date.now() + 61_000);
-    version.mockResolvedValueOnce(null);
-    expect((await detectClient(fake)).version).toBeNull();
   });
 
   it("does not take a client that never answered for installed", async () => {

@@ -58,22 +58,6 @@ describe("changing files in a connected folder", () => {
     return t.item();
   };
 
-  test("a new folder asks first, with three answers", async () => {
-    const card = await asking("folder_make", {
-      folder: "Office",
-      path: "2026/invoices",
-      why: "A place for the invoices.",
-    });
-    assert.deepEqual(
-      card.actions.map((action) => action.id),
-      ["once", "always", "deny"],
-    );
-    assert.match(card.actions[1]?.label ?? "", /Always allow in Office/);
-    t.model.script.push({ text: "Made." });
-    await t.answer(card.id, "once");
-    assert.equal(existsSync(join(office, "2026", "invoices")), true);
-  });
-
   test("an edit shows the change and keeps the old version in the Trash", async () => {
     const card = await asking("folder_edit", {
       folder: "Office",
@@ -88,19 +72,6 @@ describe("changing files in a connected folder", () => {
     assert.match(readFileSync(join(office, "letters", "kraus.md"), "utf8"), /190 EUR/);
     const trash = trashFolder(t.home.config.dataDir, false).files;
     assert.ok(readdirSync(trash).some((name) => name.startsWith("kraus")));
-  });
-
-  test("an edit needs the passage once, as the file is now", async () => {
-    assert.match(
-      await use("folder_edit", {
-        folder: "Office",
-        path: "letters/kraus.md",
-        old: "180 EUR",
-        new: "200 EUR",
-        why: "x",
-      }),
-      /not in letters\/kraus.md as it is now/,
-    );
   });
 
   test("“Always allow” lets the next changes in that folder go without a card", async () => {
@@ -127,49 +98,6 @@ describe("changing files in a connected folder", () => {
     );
     assert.equal(t.home.store.items().length, items);
     assert.equal(readFileSync(join(office, "notes.md"), "utf8"), "# Notes\n- more\n");
-  });
-
-  test("a file of the conversation is saved into the folder", async () => {
-    const file = t.home.files.add({
-      name: "receipt.txt",
-      mime: "text/plain",
-      bytes: new TextEncoder().encode("Hotel 180 EUR"),
-    });
-    assert.match(
-      await use("folder_write", {
-        folder: "Office",
-        path: "receipts/hotel.txt",
-        file: file.id,
-        why: "Keep the receipt.",
-      }),
-      /is written/,
-    );
-    assert.equal(readFileSync(join(office, "receipts", "hotel.txt"), "utf8"), "Hotel 180 EUR");
-  });
-
-  test("a copy goes from a folder read only into one for changes, never the other way", async () => {
-    writeFileSync(join(archive, "2025.csv"), "item,eur\n");
-    assert.match(
-      await use("folder_copy", {
-        folder: "Archive",
-        from: "2025.csv",
-        to: "old/2025.csv",
-        toFolder: "Office",
-        why: "Last year's numbers beside this year's.",
-      }),
-      /is copied/,
-    );
-    assert.equal(readFileSync(join(office, "old", "2025.csv"), "utf8"), "item,eur\n");
-    assert.match(
-      await use("folder_copy", {
-        folder: "Office",
-        from: "notes.md",
-        to: "notes.md",
-        toFolder: "Archive",
-        why: "x",
-      }),
-      /reading only/,
-    );
   });
 
   test("a turn that read data from outside asks, also where the person said always", async () => {

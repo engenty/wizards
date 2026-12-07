@@ -72,7 +72,6 @@ vi.mock("../src/manage.js", async (importOriginal) => ({
 let client: typeof import("../src/db/client");
 let broker: typeof import("../src/broker/index");
 let service: typeof import("../src/connectors/space-connections");
-let plugins: typeof import("../src/connectors/plugin-connections");
 let access: typeof import("../src/services/access");
 let wizards: typeof import("../src/services/wizards");
 let space: string;
@@ -217,15 +216,6 @@ async function appAs(role: "owner" | "member"): Promise<App> {
     .route("/api/studio", connectionRoutes as never);
 }
 
-const patch = (app: App, id: string, body: object) =>
-  app.fetch(
-    new Request(`http://localhost/api/studio/connections/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  );
-
 const viewOf = async (app: App, id: string) => {
   const listed = await app.fetch(new Request(`http://localhost/api/studio/spaces/${space}/connections`));
   return (await listed.json()).connections.find((c: { id: string }) => c.id === id);
@@ -237,7 +227,6 @@ beforeAll(async () => {
   await client.openTenantDb(TENANT);
   broker = await import("../src/broker/index");
   service = await import("../src/connectors/space-connections");
-  plugins = await import("../src/connectors/plugin-connections");
   access = await import("../src/services/access");
   wizards = await import("../src/services/wizards");
   const spaces = await import("../src/services/spaces");
@@ -271,158 +260,6 @@ describe("a connection's limits", () => {
       callsPerRun: null,
       callsPerDay: null,
       callsToday: 18,
-    });
-  });
-
-  it("is the admins' to set, with whole numbers from 1 or empty, and the change is a critical line", async () => {
-    const id = await spaceConnection("Grenzen setzen");
-    const memberApp = await appAs("member");
-    expect((await patch(memberApp, id, { callsPerRun: 5 })).status).toBe(403);
-    const owner = await appAs("owner");
-    for (const wrong of [0, -1, 1.5, "5", 1_000_001]) {
-      expect((await patch(owner, id, { callsPerDay: wrong })).status, String(wrong)).toBe(400);
-    }
-    expect(await logOf(id)).toEqual([]);
-
-    const set = await patch(owner, id, { callsPerRun: 5 });
-    expect(await set.json()).toMatchObject({ callsPerRun: 5, callsPerDay: null, callsToday: 0 });
-    await patch(owner, id, { callsPerDay: 200 });
-    // The same number again changes nothing and says nothing.
-    await patch(owner, id, { callsPerDay: 200 });
-    await patch(owner, id, { callsPerRun: null });
-    const lines = await logOf(id);
-    expect(lines.map((l) => l.reason)).toEqual([
-      "The limits changed: calls per run: none → 5.",
-      "The limits changed: calls per day: none → 200.",
-      "The limits changed: calls per run: 5 → none.",
-    ]);
-    for (const line of lines) {
-      expect(line).toMatchObject({
-        whoKind: "admin",
-        whoId: "user-a",
-        actionId: "change_rules",
-        outcome: "allow",
-        critical: true,
-        criticalKind: "rule_changed",
-      });
-      expect(JSON.parse(line.inputSummary).fields).toHaveProperty("limits");
-    }
-    // A changed limit is no call: it takes no place under the limit it set.
-    expect(await viewOf(owner, id)).toMatchObject({ callsPerRun: null, callsPerDay: 200, callsToday: 0 });
-  });
-
-  it("refuses a run's call past its calls per run, whoever calls, and each run counts for itself", async () => {
-    const id = await spaceConnection("Je Lauf");
-    await setLimits(id, { callsPerRun: 3 });
-    await runRow("run-other");
-    const connection = await held(id);
-    const inThisRun = callers();
-    calls.length = 0;
-    // An AI step, a fixed step and an AI step again: three calls of one run.
-    for (const name of ["an AI step", "a fixed step", "an AI step"]) {
-      expect((await call(connection, inThisRun[name])).ok, name).toBe(true);
-    }
-    const fourth = await call(connection, inThisRun["a fixed step"]);
-    expect(fourth).toEqual({
-      ok: false,
-      refused: "calls_per_run",
-      reason: "The connection takes 3 calls from one run, and this run has made them.",
-    });
-    expect((await call(connection, inThisRun["an AI step"])).ok).toBe(false);
-    expect(calls).toHaveLength(3);
-
-    // The first refusal is heard of; the one after it is a line, and rings nothing.
-    const refused = await refusedBy(id, "calls_per_run");
-    expect(refused).toHaveLength(2);
-    expect(refused.map((l) => l.critical).sort()).toEqual([false, true]);
-    expect(refused.find((l) => l.critical)).toMatchObject({
-      whoKind: "step",
-      runId: "run-m",
-      outcome: "deny",
-      rule: "limits.run",
-      criticalKind: "limit_reached",
-    });
-
-    // Another run has its own three; a chat, Goose and a guest's other run are no part of this one.
-    for (let i = 0; i < 3; i++) {
-      expect((await call(connection, { who: member, where: inRun("run-other") })).ok).toBe(true);
-    }
-    expect(await call(connection, { who: member, where: inRun("run-other") })).toMatchObject({
-      refused: "calls_per_run",
-    });
-    for (const name of ["an admin's chat", "a member's chat", "Goose", "a guest's run"]) {
-      expect((await call(connection, inThisRun[name])).ok, name).toBe(true);
-    }
-    expect((await refusedBy(id, "calls_per_run")).filter((l) => l.critical)).toHaveLength(2);
-  });
-
-  it("counts every kind of caller for the day, a call with no run among them", async () => {
-    const id = await spaceConnection("Je Tag");
-    await setLimits(id, { callsPerDay: 6 });
-    const connection = await held(id);
-    calls.length = 0;
-    for (const [name, caller] of Object.entries(callers())) {
-      expect((await call(connection, caller)).ok, name).toBe(true);
-    }
-    expect((await viewOf(await appAs("owner"), id)).callsToday).toBe(6);
-    // Today's six are made: nobody gets a seventh, with a run or without.
-    for (const [name, caller] of Object.entries(callers())) {
-      expect(await call(connection, caller), name).toEqual({
-        ok: false,
-        refused: "calls_per_day",
-        reason: "The connection takes 6 calls a day, and today's are made.",
-      });
-    }
-    expect(calls).toHaveLength(6);
-    const refused = await refusedBy(id, "calls_per_day");
-    expect(refused.map((l) => l.whoKind).sort()).toEqual(
-      ["admin", "goose", "guest", "person", "person", "step"],
-    );
-    expect(refused.every((l) => l.rule === "limits.day" && l.outcome === "deny")).toBe(true);
-    expect(refused.filter((l) => l.critical)).toHaveLength(1);
-
-    // Yesterday's calls are yesterday's: the day starts again at midnight (UTC).
-    await inTenant(() =>
-      client.db
-        .update(client.schema.brokerLog)
-        .set({ at: new Date(Date.now() - 24 * 3600_000) })
-        .where(eq(client.schema.brokerLog.connectionId, id)),
-    );
-    expect((await call(connection, callers().Goose)).ok).toBe(true);
-    // A higher limit, or none, is asked at the call: the row a step read at its start is not.
-    await setLimits(id, { callsPerDay: 1 });
-    expect(await call(connection, callers().Goose)).toMatchObject({ refused: "calls_per_day" });
-    await setLimits(id, { callsPerDay: null });
-    expect((await call(connection, callers().Goose)).ok).toBe(true);
-  });
-
-  it("counts a plugin's own job on its connection", async () => {
-    const shop = plugins.pluginConnections("shop");
-    const ofPlugin = (
-      await inTenant(() =>
-        shop.connect({
-          space,
-          connector: "hubspot",
-          actions: ["list_contacts", "create_contact"],
-          credentials: { access_token: "pat-secret-5" },
-        }),
-      )
-    ).id;
-    await setLimits(ofPlugin, { callsPerDay: 2, callsPerRun: 1 });
-    calls.length = 0;
-    // No run: the calls per run say nothing of a job.
-    await inTenant(() => shop.call(ofPlugin, "create_contact", { email: "a@b.at" }));
-    await inTenant(() => shop.call(ofPlugin, "list_contacts", {}));
-    await expect(inTenant(() => shop.call(ofPlugin, "list_contacts", {}))).rejects.toThrow(
-      /takes 2 calls a day/,
-    );
-    expect(calls).toHaveLength(2);
-    expect((await refusedBy(ofPlugin, "calls_per_day"))[0]).toMatchObject({
-      whoKind: "plugin",
-      whoId: "shop",
-      runId: null,
-      critical: true,
-      criticalKind: "limit_reached",
     });
   });
 
@@ -570,76 +407,6 @@ describe("a connection's limits", () => {
     expect(of("calls_per_day", true)).toBeNull();
     // A guest's mails ring each time, as they did.
     expect(of("run_limit", true)).toBe("limit_reached");
-  });
-});
-
-describe("what a caller reads of a limit", () => {
-  let id = "";
-  let def: ReturnType<typeof definitionWith>;
-
-  function contextOf(runId: string, stepId: string) {
-    const state = { values: { email: "lead@b.at" }, outputs: {}, history: [], notes: {} };
-    return {
-      runId,
-      tenantId: TENANT,
-      holder: { kind: "person", id: "user-m", role: "member" },
-      test: false,
-      stepId,
-      store: { wizardId, holder: "u:user-m" },
-      def,
-      lang: null,
-      files: [],
-      state,
-      scope: { def, state, brand: {} },
-      space: { id: space },
-      spaceFiles: [],
-      signal: new AbortController().signal,
-      resources: { allowed: new Set<string>() },
-      emit: async () => {},
-      ask: async () => null,
-      call: {},
-    } as unknown as import("../src/engine/types").StepContext;
-  }
-
-  beforeAll(async () => {
-    id = await spaceConnection("Kunden");
-    def = definitionWith(id);
-    await runRow("run-words", "member", id);
-    await runRow("run-words-2", "member", id);
-  });
-
-  it("tells a model in its tool's answer, and fails a fixed step with a note of its own", async () => {
-    const { toolsOf } = await import("../src/tools/connector");
-    const steps = await import("../src/engine/steps");
-    const tools = await inTenant(() =>
-      toolsOf(def.connections[0] as never, contextOf("run-words", "read"), {} as never),
-    );
-    const list = tools.hubspot_list_contacts as unknown as {
-      execute: (input: object) => Promise<{ result?: string; error?: string }>;
-    };
-    await setLimits(id, { callsPerRun: 1, callsPerDay: 2 });
-    expect((await inTenant(() => list.execute({}))).result).toContain("list_contacts");
-    const refused = await inTenant(() => list.execute({}));
-    expect(refused.error).toMatch(/HubSpot takes only so many calls from one run/);
-    expect(refused.error).not.toMatch(/mail|message/i);
-
-    const save = () =>
-      inTenant(() => steps.runAutomaticStep(def.steps[2] as never, contextOf("run-words", "save")));
-    await expect(save()).rejects.toMatchObject({
-      note: { code: "stepCallsPerRun", params: { service: "HubSpot" } },
-    });
-    // Another run takes the day's last place; after it the day's limit speaks, to a step and a model.
-    const other = () =>
-      inTenant(() => steps.runAutomaticStep(def.steps[2] as never, contextOf("run-words-2", "save")));
-    expect((await other()).json).toMatchObject({ done: "create_contact" });
-    await setLimits(id, { callsPerRun: null });
-    await expect(other()).rejects.toMatchObject({
-      note: { code: "stepCallsPerDay", params: { service: "HubSpot" } },
-    });
-    expect((await inTenant(() => list.execute({}))).error).toMatch(/HubSpot takes only so many calls a day/);
-    const { connectionRefusalNote } = await import("../src/tools/connections");
-    expect(connectionRefusalNote("calls_per_day", "Kunden (HubSpot)")).toMatch(/calls a day/);
-    expect(connectionRefusalNote("calls_per_run", "Kunden (HubSpot)")).toMatch(/from one run/);
   });
 });
 

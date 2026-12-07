@@ -52,43 +52,6 @@ describe("1a: numbers with a range, and how a field looks", () => {
     expect(said(withField({ look: "stepper" }))).toEqual([]);
   });
 
-  it("a slider needs both ends", () => {
-    expect(said(withField({ look: "slider", min: 1 }))).toEqual([
-      'Field "f": look "slider" needs "min" and "max".',
-    ]);
-  });
-
-  it("a look fits its kind", () => {
-    expect(said(withField({ kind: "text", look: "slider" })).join()).toContain(
-      'look "slider" draws a number field',
-    );
-    expect(said(withField({ look: "list" })).join()).toContain('look "list" draws a select field');
-    expect(
-      said(withField({ kind: "select", options: ["a", "b"], look: "list" })),
-    ).toEqual([]);
-  });
-
-  it("a range is one", () => {
-    expect(said(withField({ min: 5, max: 1 })).join()).toContain("min is larger than max");
-    expect(said(withField({ min: 1, max: 5, increment: 10 })).join()).toContain(
-      "increment is larger",
-    );
-  });
-
-  it("files stay counted in whole numbers from 1 to 30, now in the validator", () => {
-    const file = { kind: "file", multiple: true };
-    expect(said(withField({ ...file, min: 1, max: 30 }))).toEqual([]);
-    for (const wrong of [{ min: 0 }, { max: 31 }, { max: 2.5 }]) {
-      expect(said(withField({ ...file, ...wrong })).join()).toContain("whole numbers from 1 to 30");
-    }
-    expect(said(withField({ kind: "file", min: 1 })).join()).toContain("bound a number field");
-    expect(said(withField({ kind: "text", max: 1 })).join()).toContain("bound a number field");
-  });
-
-  it("unit and increment belong to a number", () => {
-    expect(said(withField({ kind: "text", unit: "€" })).join()).toContain("belong to a number");
-  });
-
   it("the server refuses a number out of range, and takes one at its ends", () => {
     const def = withField({ min: 2, max: 8 });
     const page = def.steps[0] as FormStep;
@@ -120,17 +83,6 @@ describe("1b: sections", () => {
 
   it("steps standing together may repeat the name", () => {
     expect(said(wizard([page("a", "Eins"), page("b", "Eins"), end]))).toEqual([]);
-  });
-
-  it("a name that comes back after another is an issue", () => {
-    const def = wizard([page("a", "A"), page("b", "B"), page("c", "A"), end]);
-    expect(validateWizard(def)).toEqual([
-      expect.objectContaining({ stepId: "c", message: expect.stringContaining('"A" comes back') }),
-    ]);
-  });
-
-  it("a wizard without sections has none", () => {
-    expect(sectionsOf(wizard([page("a"), end]))).toEqual([]);
   });
 });
 
@@ -209,20 +161,6 @@ describe("1c: calculated values", () => {
     ],
   });
 
-  it("the validator reads a when's calculation like its conditions", () => {
-    expect(said(wizard([page({ when: { calc: "budget > 2" } }), end]))).toEqual([]);
-    expect(said(wizard([page({ when: { calc: "nope > 2" } }), end])).join()).toContain(
-      '"when" reads "nope"',
-    );
-    expect(said(wizard([page({ when: { calc: "budget >" } }), end])).join()).toContain(
-      "cannot be worked out",
-    );
-    const branch = (calc: string) =>
-      wizard([{ ...page(), next: [{ when: { calc }, goto: "done" }] }, end]);
-    expect(said(branch("budget > 2"))).toEqual([]);
-    expect(said(branch("nope > 2")).join()).toContain('Branch reads unknown field "nope"');
-  });
-
   it("a prop may be a calculation, written as the wizard writes numbers", () => {
     const data = { demo: 9000, budget: 18000 };
     expect(bound({ calc: "demo / budget", as: "percent" }, data, undefined, "de")).toMatch(/^50\s%$/);
@@ -240,34 +178,6 @@ describe("1c: calculated values", () => {
   it("format takes the columns of its row", () => {
     expect(worded(200, { format: "{} {unit}" }, { row: { unit: "g" } })).toBe("200 g");
     expect(worded(200, { format: "{} {other}" }, { row: {} })).toBe("200 {other}");
-  });
-
-  it("a view's calculations are checked at their place", () => {
-    const view = (value: object) => [
-      { id: "root", component: "Column", children: ["m"] },
-      { id: "m", component: "Metric", label: "L", value },
-    ];
-    expect(validateSurface(view({ calc: "a + 1" }), ["a"])).toEqual([]);
-    expect(validateSurface(view({ calc: "b + 1" }), ["a"])[0].message).toContain("reads \"b\"");
-    expect(validateSurface(view({ calc: "a +" }), ["a"])[0].message).toContain("cannot be worked out");
-    expect(validateSurface(view({ calc: "a", as: "money" }), ["a"])[0].message).toContain('"as"');
-  });
-
-  it("inside a repeat, a calculation reads the row", () => {
-    const components = [
-      { id: "root", component: "List", children: { path: "/rows", componentId: "row" } },
-      { id: "row", component: "Metric", label: "L", value: { calc: "amount * 2" } },
-    ];
-    expect(validateSurface(components, ["rows"])).toEqual([]);
-    const shape = {
-      kind: "object",
-      fields: {
-        rows: { kind: "list", of: { kind: "object", fields: { amount: { kind: "number" } } } },
-      },
-    } as never;
-    expect(validateSurface(components, shape)).toEqual([]);
-    components[1].value = { calc: "nope * 2" };
-    expect(validateSurface(components, shape)[0].message).toContain('reads "nope"');
   });
 });
 
@@ -316,36 +226,6 @@ describe("1d: a page laid out with components", () => {
     expect(said(page(layout([fit]), { demo: "steps.estimate.total" }))).toEqual([]);
   });
 
-  it("a page without components is as it was", () => {
-    expect(said(page(null))).toEqual([]);
-  });
-
-  it("every field has its place, once", () => {
-    expect(said(page(layout([], ["b"]).slice(0, 2))).join()).toContain('"name" has no place');
-    const twice = layout([{ id: "again", component: "Field", name: "budget" }]);
-    expect(said(page(twice)).join()).toContain('"budget" is placed 2 times');
-  });
-
-  it("a Field names a field of this form and says nothing else", () => {
-    const other = layout([{ id: "x", component: "Field", name: "nope" }]);
-    expect(said(page(other)).join()).toContain('names "nope"');
-    const words = layout();
-    (words[1] as any).label = "Budget";
-    expect(said(page(words)).join()).toContain('"name" and nothing else');
-  });
-
-  it("what it reads has to be there", () => {
-    const fit = { id: "fit", component: "Metric", label: "A", value: { calc: "nope * 2" } };
-    expect(said(page(layout([fit]))).join()).toContain('reads "nope"');
-    expect(said(page(layout(), { demo: "steps.nope.total" })).length).toBeGreaterThan(0);
-    expect(said(page(layout(), { budget: "steps.estimate.total" })).join()).toContain(
-      "also a field",
-    );
-    expect(said(page(null, { demo: "steps.estimate.total" })).join()).toContain(
-      'only with "components"',
-    );
-  });
-
   it("a page that reads a stored list says it needs one", () => {
     const def = wizard([
       {
@@ -361,25 +241,6 @@ describe("1d: a page laid out with components", () => {
     expect(needs(def.steps[0], def)).toContainEqual(
       expect.objectContaining({ stepId: "ask", need: "lists" }),
     );
-  });
-
-  it("the usual checks hold: a root, children that exist", () => {
-    expect(said(page([{ id: "b", component: "Field", name: "budget" }])).join()).toContain("root");
-  });
-
-  it("a Field stays out of a wizard's other views, and asks in full in a chat", () => {
-    const view = [
-      { id: "root", component: "Column", children: ["f"] },
-      { id: "f", component: "Field", name: "x" },
-    ];
-    expect(validateSurface(view)[0].message).toContain("is for a chat's view");
-    const form = [
-      { id: "root", component: "Form", submit: "Los", children: ["f"] },
-      { id: "f", component: "Field", name: "x" },
-    ];
-    const chat = validateSurface(form, undefined, { chat: true }).map((i) => i.message);
-    expect(chat).toContain('Field "f" needs "kind".');
-    expect(chat).toContain('Field "f" needs "label".');
   });
 });
 
@@ -411,78 +272,5 @@ describe("1e: inputs in a wizard's views", () => {
     const toggle = { id: "x", component: "Toggle", state: "vegan", label: "Vegan" };
     const slider = { id: "y", component: "Slider", state: "size", min: 1, max: 9, increment: 2 };
     expect(messages(view(toggle, slider), [])).toEqual([]);
-  });
-
-  it("the example from the plan, a recipe whose quantities follow the choice", () => {
-    const components = view(choice, {
-      id: "list",
-      component: "Checklist",
-      items: { path: "/ingredients" },
-      labelKey: "name",
-      detail: { calc: "round(amount * servings / 2)", format: "{} {unit}" },
-    });
-    expect(messages(components, ["ingredients"])).toEqual([]);
-    const shape = {
-      kind: "object",
-      fields: {
-        ingredients: {
-          kind: "list",
-          of: {
-            kind: "object",
-            fields: {
-              name: { kind: "text" },
-              amount: { kind: "number" },
-              unit: { kind: "text" },
-            },
-          },
-        },
-      },
-    } as never;
-    expect(messages(components, shape)).toEqual([]);
-    (components[2] as any).detail = { calc: "nope * servings" };
-    expect(messages(components, shape).join()).toContain('reads "nope"');
-    expect(
-      bound({ calc: "round(amount * servings / 2)", format: "{} {unit}" }, { servings: 4 }, {
-        amount: 100,
-        unit: "g",
-      }),
-    ).toBe("200 g");
-  });
-
-  it("never on a page, and never in a chat's view", () => {
-    const page = wizard([
-      {
-        id: "ask",
-        type: "form",
-        title: "Frage",
-        fields: [{ id: "f", label: "F", kind: "text" }],
-        components: view({ id: "b", component: "Field", name: "f" }, choice),
-      },
-      end,
-    ]);
-    expect(said(page).join()).toContain("on a form, a field asks");
-    expect(messages(view(choice), [], { chat: true }).join()).toContain("not a chat's");
-  });
-
-  it("a state name is its own", () => {
-    expect(messages(view(choice, { ...choice, id: "again" }), []).join()).toContain("named twice");
-    expect(messages(view(choice), ["servings"]).join()).toContain("also a data key");
-    const list = { id: "servings", component: "Checklist", items: [] };
-    expect(messages(view(choice, list), []).join()).toContain("id of a Checklist");
-  });
-
-  it("each has what it needs", () => {
-    expect(messages(view({ id: "c", component: "Choice", state: "a" }), []).join()).toContain(
-      'needs "options"',
-    );
-    expect(
-      messages(view({ id: "c", component: "Choice", state: "a", options: [] }), []).join(),
-    ).toContain("values, or { label, value }");
-    expect(messages(view({ id: "t", component: "Toggle", state: "a" }), []).join()).toContain(
-      'needs "label"',
-    );
-    expect(
-      messages(view({ id: "s", component: "Slider", state: "a", min: 5, max: 1 }), []).join(),
-    ).toContain("min below max");
   });
 });

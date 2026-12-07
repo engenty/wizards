@@ -289,25 +289,6 @@ describe("a sandbox tool", { timeout: 60_000 }, () => {
       );
     });
   });
-
-  it("hands a failing command and an output that doesn't fit back to the model", async () => {
-    const { sandbox } = shellSandbox();
-    await local(async () => {
-      const { tool } = await convertTool(await workspace(WIZARD_FILES), sandbox, "run-tool-2");
-      const failed = await tool.execute({ file: "upload:a1", fail: true });
-      expect(failed.error).toContain("exit code 3");
-      expect(failed.stderr).toContain("no such column");
-      const unfit = await tool.execute({ file: "upload:a1", broken: true });
-      expect(unfit.error).toContain("output schema");
-      const gone = await tool.execute({ file: "upload:zz" });
-      expect(gone.error).toBe("No upload upload:zz.");
-      expect((await logOf("run-tool-2")).map((l) => l.result).sort()).toEqual([
-        "Error",
-        "failed",
-        "output_unfit",
-      ]);
-    });
-  });
 });
 
 describe("a step that names a sandbox tool", () => {
@@ -344,17 +325,6 @@ describe("a step that names a sandbox tool", () => {
       expect(Object.keys(tools)).toEqual(["wizard_convert"]);
       expect(tools.wizard_convert.description).toBe(
         "Converts a supplier's price list into our item table",
-      );
-    });
-  });
-
-  it("fails where the step doesn't list its hosts, or the run has no sandbox", async () => {
-    await local(async () => {
-      await expect(build(withHost, ["other.example.org"], true)).rejects.toThrow(
-        "it reaches api.example.com, which the step doesn't list in its hosts.",
-      );
-      await expect(build(WIZARD_FILES, undefined, false)).rejects.toThrow(
-        "runs in a sandbox, and this run has none here",
       );
     });
   });

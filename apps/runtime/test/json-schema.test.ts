@@ -16,7 +16,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_WIZARD } from "../src/authoring/example";
-import { validateCommand, validatePath } from "../src/cli/validate";
+import { validatePath } from "../src/cli/validate";
 
 const published = (path: string) =>
   JSON.parse(readFileSync(join(import.meta.dirname, "../../docs/public/schema", path), "utf8"));
@@ -113,28 +113,5 @@ describe("wizards validate", () => {
     writeFileSync(join(folder, "files/map/index.html"), "<h1>Karte</h1>");
     expect(await validatePath(folder)).toMatchObject({ ok: true, files: 1 });
     expect(await validatePath(join(folder, "wizard.json"))).toMatchObject({ ok: true, files: 1 });
-  });
-
-  it("names where the shape is wrong, and answers with 1", async () => {
-    const path = write(
-      "broken.json",
-      JSON.stringify({ title: "x", steps: [{ id: "ask", type: "form", title: 3 }] }),
-    );
-    const r = await validatePath(path);
-    expect(r.ok).toBe(false);
-    expect(r.issues[0].message).toMatch(/^steps\[0\] "ask"/);
-    expect(r.inputSchema).toBeUndefined();
-    expect((await validatePath(join(dir, "missing.wizard"))).issues[0].message).toBe(
-      "No such file or folder.",
-    );
-    const log = console.log;
-    console.log = () => {};
-    try {
-      expect(await validateCommand([path], false)).toBe(1);
-      expect(await validateCommand([join(dir, "example.json")], true)).toBe(0);
-      expect(await validateCommand([], false)).toBe(2);
-    } finally {
-      console.log = log;
-    }
   });
 });

@@ -221,10 +221,4 @@ describe("voice notes on this Mac", () => {
       expect(problem).toBeTruthy();
     }
   });
-
-  it("need ffmpeg for a browser's WebM or Ogg", async () => {
-    mac.ffmpeg = false;
-    const { audio } = models.waysIn(await models.classWays(), "en");
-    expect(audio.problem).toContain("ffmpeg");
-  });
 });

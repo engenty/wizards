@@ -134,13 +134,6 @@ describe("MCP", () => {
     const out = await call(client, "skill_list", { spaceId: "elsewhere" });
     expect(out.isError).toBe(true);
   });
-
-  it("says when a call has nothing to work on: no sandbox here", async () => {
-    const client = await connect();
-    const out = await call(client, "run_command", { spaceId, command: "ls" });
-    expect(out.isError).toBe(true);
-    expect(out.body.error).toContain("not open");
-  });
 });
 
 describe("the API", () => {

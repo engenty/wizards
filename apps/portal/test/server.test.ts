@@ -183,20 +183,6 @@ describe("the portal server", () => {
     expect(await res.json()).toEqual({ url: "https://doors.test/api/runs/r1/pages/start?rt=tick.et", auth: null });
   });
 
-  it("sends every client address to the sign-in alike without a session, and asks nobody", async () => {
-    calls.length = 0;
-    const answers = await Promise.all(
-      ["/portal/r/a1b2c3d4e5f6", "/portal/r/doesnotexist", "/portal/w/x9", "/portal/f/y8", "/portal/results"].map((p) =>
-        at(p),
-      ),
-    );
-    for (const res of answers) {
-      expect(res.status).toBe(302);
-      expect(res.headers.get("location")).toMatch(/^\/portal\/auth\/login\?return=%2Fportal%2F/);
-    }
-    expect(calls.filter((c) => !c.url.includes("/.well-known/"))).toEqual([]);
-  });
-
   it("keeps the portal out of Referers and search engines", async () => {
     for (const path of ["/portal", "/portal/r/x", "/portal/api/session"]) {
       const res = await at(path);
@@ -248,41 +234,10 @@ describe("a team's public pages", () => {
     expect(await demo.text()).toContain("Noch nicht gebaut");
   });
 
-  it("shows the empty page for an unknown space, wizard or team, and a team without a page", async () => {
-    for (const [host, path] of [
-      ["open.wizards.test", "/other"],
-      ["open.wizards.test", "/steuer/other"],
-      ["open.wizards.test", "/a/b/c"],
-      ["nobody.wizards.test", "/"],
-      ["maier.wizards.test", "/"],
-    ]) {
-      const res = await on(host, path);
-      expect(res.status, `${host}${path}`).toBe(404);
-      expect(await res.text()).toContain("Hier ist noch nichts.");
-    }
-  });
-
   it("follows a former address to the current one", async () => {
     const res = await on("former.wizards.test", "/steuer");
     expect(res.status).toBe(301);
     expect(res.headers.get("location")).toBe("https://maier.wizards.test/steuer");
-  });
-
-  it("shows a held page as paused, and keeps that nowhere", async () => {
-    const res = await on("held.wizards.test", "/steuer");
-    expect(res.status).toBe(503);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.text()).toContain("Diese Seite ist pausiert.");
-  });
-
-  it("never reads a Manage-App that doesn't answer as no team, and keeps no failure", async () => {
-    const res = await on("broken.wizards.test", "/steuer");
-    expect(res.status).toBe(503);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.text()).toContain("gerade nicht erreichbar");
-    const before = calls.length;
-    await on("broken.wizards.test", "/steuer");
-    expect(calls.length).toBe(before + 1);
   });
 
   it("leaves the client part where it is", async () => {

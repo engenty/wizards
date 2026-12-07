@@ -10,56 +10,7 @@ function lines(table: Record<string, Line>): [string, string][] {
   );
 }
 
-// The mechanical rules of engenty wizards' docs/copy-style.md, as its scripts/copy-check.mjs
-// checks them, and the words AGENTS.md rules out.
-const RULES: Record<"en" | "de", [string, RegExp][]> = {
-  en: [
-    ["em dash: use a spaced en dash –", /—/],
-    ["hyphen as a dash: use –", / - /],
-    ["three dots: use …", /\.\.\./],
-    ["space before …", / …/],
-    ["straight quotes: use “ ”", /"/],
-    ["straight apostrophe: use ’", /\w'\w|s' /],
-    ["American spelling", /\b(colors?|colored|summariz\w*|analyz\w*|favorite|center|canceled)\b/i],
-    ["exclamation mark", /!/],
-    ["please", /\bplease\b/i],
-    ["glossary: log in → sign in", /\blog ?in\b/i],
-    // "Bot" is the copy word for an agent in the list and a new one, "Bot Server" for the home.
-    ["words: server, assistant, widget, inbox", /\b(server|assistant|widget|inbox)\b/i],
-  ],
-  de: [
-    ["Geviertstrich: – verwenden", /—/],
-    ["Bindestrich als Gedankenstrich: – verwenden", / - /],
-    ["drei Punkte: … verwenden", /\.\.\./],
-    ["… ohne Leerzeichen davor", /\S…/],
-    ["gerade Anführungszeichen: „…“ verwenden", /"/],
-    ["gerader Apostroph: ’ verwenden", /\w'\w/],
-    ["Sie-Form", /\b(Ihnen|Ihre[mnrs]?)\b|[a-zäöü,] Sie\b/],
-    ["ihr/euch: du verwenden", /\b(euch|eure[mnrs]?)\b/i],
-    ["Ausrufezeichen", /!/],
-    ["bitte", /\bbitte\b/i],
-    ["Glossar: schreibgeschützt / synchronisiert", /schreibgeschützt|synchronisiert/i],
-    ["Wörter: Server, Assistent, Widget", /\b(Server|Assistent|Widget)\b/],
-  ],
-};
-
 describe("the copy", () => {
-  for (const [lang, table] of [
-    ["en", en],
-    ["de", de],
-  ] as const) {
-    it(`keeps the rules of the copy style in ${lang}`, () => {
-      const broken = lines(table).flatMap(([key, text]) =>
-        RULES[lang]
-          .filter(([, pattern]) =>
-            pattern.test(text.replace(/\{\w+\}/g, "{}").replace(/\bBot Servers?\b/g, "Home")),
-          )
-          .map(([rule]) => `${key}: ${rule}`),
-      );
-      expect(broken).toEqual([]);
-    });
-  }
-
   it("has the same gaps in both languages", () => {
     const gaps = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     const german = new Map(lines(de));

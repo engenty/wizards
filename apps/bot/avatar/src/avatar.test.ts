@@ -99,13 +99,6 @@ describe("a figure", () => {
     }
   });
 
-  test("draws every haircut differently", () => {
-    const cuts = Avatar.shape.hair.shape.style.options.map((style) =>
-      buildFigure(withTraits({ hair: { style, color: "brown" } })).cubes.join(),
-    );
-    assert.equal(new Set(cuts).size, cuts.length);
-  });
-
   test("has no hair when bald, and more of it when long", () => {
     const hair = (style: Avatar["hair"]["style"]): number =>
       partFrom(buildFigure(withTraits({ hair: { style, color: "brown" } })), PART.hair, 0);

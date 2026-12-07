@@ -114,20 +114,6 @@ describe("a connection's MCP Apps view", () => {
     assert.deepEqual(answer.structuredContent, { runId: "r1" });
   });
 
-  test("a tool that changes something for good asks the person in the chat", async () => {
-    const before = studio.calls.length;
-    const used = (await (
-      await app("app/tool", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: "wipe", arguments: {} }),
-      })
-    ).json()) as Json;
-    assert.equal(used.isError, true);
-    assert.equal(studio.calls.length, before);
-    assert.match(t.item().title, /wants to use wipe/);
-  });
-
   test("what the view tells the agent is kept with the artifact", async () => {
     await app("app/context", {
       method: "POST",

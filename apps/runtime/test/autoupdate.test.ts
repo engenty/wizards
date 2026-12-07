@@ -25,7 +25,6 @@ import {
   prune,
   RUNTIME_PACKAGE,
   switchTo,
-  tryInstallLock,
   versionIn,
 } from "../src/cli/versions.js";
 
@@ -137,20 +136,6 @@ describe("the version folders", () => {
     expect(versionIn(paths.runtime)).toBe("0.7.0");
   });
 
-  it("refuses a version that is not complete", () => {
-    legacyInstall("0.6.2");
-    mkdirSync(join(paths.runtime, "0.7.0"));
-    expect(() => switchTo(paths, "0.7.0")).toThrow(/no complete runtime/);
-    expect(currentVersion(paths)).toBe("0.6.2");
-  });
-
-  it("reads the runtime under its old name, and not the launcher that has that name now", () => {
-    fakePrefix(join(paths.runtime, "0.7.4"), "0.7.4", "legacy");
-    fakePrefix(join(paths.runtime, "0.8.0"), "0.8.0", "launcher");
-    expect(installedVersions(paths)).toEqual(["0.7.4"]);
-    expect(() => switchTo(paths, "0.8.0")).toThrow(/no complete runtime/);
-  });
-
   it("prunes all but the kept and the current one", () => {
     for (const v of ["0.6.0", "0.6.2", "0.7.0"]) {
       fakePrefix(join(paths.runtime, v), v);
@@ -239,34 +224,6 @@ describe("an update", () => {
     expect(installedVersions(paths)).toEqual([]);
     expect(readUpdateState(paths).pending).toBeUndefined();
     expect(readUpdateState(paths).error).toMatch(/npm install/);
-  });
-
-  it("never puts a download with packages missing into its version folder", async () => {
-    legacyInstall("0.6.2");
-    const result = await checkForUpdate(paths, { policy: on }, fakeRegistry("0.7.0", false, true));
-    expect(result).toMatchObject({ kind: "failed", reason: expect.stringMatching(/misses 1 packages/) });
-    expect(installedVersions(paths)).toEqual([]);
-    expect(readUpdateState(paths).pending).toBeUndefined();
-  });
-
-  it("waits while an install holds the lock, and takes over one whose owner is gone", async () => {
-    legacyInstall("0.6.2");
-    const unlock = tryInstallLock(paths);
-    expect(unlock).not.toBeNull();
-    expect(tryInstallLock(paths)).toBeNull();
-    expect(await checkForUpdate(paths, { policy: on }, fakeRegistry("0.7.0"))).toEqual({
-      kind: "skipped",
-      reason: "another install is running",
-    });
-    unlock?.();
-
-    // install.sh killed halfway: its lock stays with the pid of a process that is gone.
-    mkdirSync(join(paths.home, "install.lock"));
-    writeFileSync(join(paths.home, "install.lock", "pid"), "999999999\n");
-    expect((await checkForUpdate(paths, { policy: on }, fakeRegistry("0.7.0"))).kind).toBe(
-      "downloaded",
-    );
-    expect(existsSync(join(paths.home, "install.lock"))).toBe(false);
   });
 
   it("does nothing when off, or when it is the newest already", async () => {

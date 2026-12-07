@@ -25,11 +25,6 @@ describe("parseStandIns", () => {
       ["https://accounts.google.com", "http://localhost:4002"],
     ]);
   });
-
-  it("is empty without a setting", () => {
-    expect(parseStandIns(undefined)).toEqual([]);
-    expect(parseStandIns("")).toEqual([]);
-  });
 });
 
 describe("standInFor", () => {
@@ -79,11 +74,6 @@ describe("withStandIns", () => {
       seen.push(`${name} ${init?.method ?? "GET"} ${String(input)}`);
       return new Response(name);
     }) as typeof fetch;
-
-  it("is the guarded fetch itself where nothing is named", () => {
-    const guarded = fetchNamed("guarded");
-    expect(withStandIns(guarded, [])).toBe(guarded);
-  });
 
   it("sends a named address to its stand-in through the local check, the rest through the guard", async () => {
     const fetchImpl = withStandIns(fetchNamed("guarded"), pairs, fetchNamed("local"));

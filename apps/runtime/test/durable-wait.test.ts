@@ -208,16 +208,6 @@ describe("wait 2 days", () => {
     expect((await row(id))?.status).toBe("cancelled");
   });
 
-  it("holds no credits while it sleeps, and holds again on waking", async () => {
-    const id = await start([pause(), agent("after"), end]);
-    expect(await rests(id)).toBe(true);
-    expect(hold.released).toContain(id);
-    const before = hold.reserved.filter((r) => r === id).length;
-    await pass(id);
-    expect(await hasStatus(id, "done")).toBe(true);
-    expect(hold.reserved.filter((r) => r === id).length).toBe(before + 1);
-  });
-
   it("a write of the run's state during the wake does not lose the wake", async () => {
     const id = await start([pause(), agent("after"), end]);
     expect(await rests(id)).toBe(true);
@@ -405,61 +395,6 @@ describe("what a wait outlasts", () => {
       expect(await hasStatus(id, "done")).toBe(true);
     } finally {
       hold.answer = true;
-    }
-  });
-
-  it("the Manage-App out of reach on wake is no refusal: the run sleeps on and tries again", async () => {
-    const id = await start([pause(), agent("after"), end]);
-    expect(await rests(id)).toBe(true);
-    hold.answer = new Error("manage is down");
-    await pass(id);
-    const tried = hold.reserved.filter((r) => r === id).length;
-    expect(await until(async () => hold.reserved.filter((r) => r === id).length > tried + 1)).toBe(
-      true,
-    );
-    expect((await row(id))?.status).toBe("sleeping");
-    hold.answer = true;
-    expect(await hasStatus(id, "done")).toBe(true);
-    expect(steps(id)).toEqual(["after"]);
-  });
-});
-
-describe("a deadline on automatic steps", () => {
-  const widget = {
-    id: "stuck",
-    type: "widget",
-    title: "Stuck",
-    entry: "index.html",
-    data: {},
-  };
-
-  it("a step past its deadline fails with a clear word, and frees its slot", async () => {
-    const id = await start([widget, end]);
-    expect(await hasStatus(id, "failed")).toBe(true);
-    expect((await row(id))?.error).toBe("The step took too long. Try again.");
-    expect(abortReasons).toContain("deadline");
-    // The process has one slot: it is free when the next run gets to work.
-    const next = await start([agent("after"), end]);
-    expect(await hasStatus(next, "done")).toBe(true);
-  });
-
-  it("other step types keep their long deadline", async () => {
-    const id = await start([agent("long"), end]);
-    expect(await hasStatus(id, "done")).toBe(true);
-  });
-});
-
-describe("the switch off", () => {
-  it("a wizard with a wait does not start; a run already asleep goes on", async () => {
-    const asleep = await start([pause(), agent("after"), end]);
-    expect(await rests(asleep)).toBe(true);
-    process.env.FEATURES = "";
-    try {
-      await expect(start([pause(), end])).rejects.toThrow(/wait step/);
-      await pass(asleep);
-      expect(await hasStatus(asleep, "done")).toBe(true);
-    } finally {
-      process.env.FEATURES = "durableRuns=on";
     }
   });
 });

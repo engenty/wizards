@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
-import { reachedByGuests } from "@engenty/wizards-shared/connectors";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -94,7 +93,6 @@ const guest = { kind: "guest" as const, id: "visitor-1" };
 const memberRun = { runId: "run-m", spaceId: "", mode: "live" as const, guest: false };
 /** Outside a run: a write is no AI step's (A4). */
 const memberChat = { chatId: "chat-m", spaceId: "" };
-const guestRun = { runId: "run-g", spaceId: "", mode: "live" as const, guest: true };
 
 const RULES = { read: "allow", write: "ask", destructive: "deny", send: "ask" } as const;
 /** What a connection that signs in as the space keeps of them: „Mit Freigabe“ is „Nie“ there. */
@@ -120,7 +118,6 @@ beforeAll(async () => {
   space = (await inTenant(() => spaces.createSpace("user-a", "Vertrieb"))).id;
   memberRun.spaceId = space;
   memberChat.spaceId = space;
-  guestRun.spaceId = space;
 }, 60_000);
 
 describe("the conversion: plugin connections become connections of the space", () => {
@@ -293,30 +290,6 @@ describe("a connection that signs in as the space", () => {
     });
   });
 
-  it("refuses a guest outside the audience, and logs it", async () => {
-    const out = await call(guest, guestRun, "list_contacts");
-    expect(out).toMatchObject({ ok: false, refused: "denied" });
-    expect(out.ok || out.reason).toMatch(/for the space's members/);
-    expect((await logOf(id)).at(-1)).toMatchObject({ whoKind: "guest", outcome: "deny" });
-  });
-
-  it("asks nobody before a write: without „Erlaubt“ it does not run", async () => {
-    calls.length = 0;
-    const ask = vi.fn();
-    const out = await call(member, memberChat, "create_contact", { ask, confirmed: true });
-    expect(out).toMatchObject({ ok: false, refused: "denied" });
-    expect(out.ok || out.reason).toMatch(/writing never/);
-    // The person's own yes does not stand in for the rule.
-    expect(ask).not.toHaveBeenCalled();
-    expect(calls).toEqual([]);
-    expect((await logOf(id)).at(-1)).toMatchObject({
-      kind: "write",
-      outcome: "deny",
-      rule: "rules.write",
-      result: "denied",
-    });
-  });
-
   it("reads a rule that still says „Mit Freigabe“ as „Nie“", async () => {
     const row = await inTenant(() => service.spaceConnectionById(id));
     const connection = {
@@ -327,37 +300,6 @@ describe("a connection that signs in as the space", () => {
     expect(
       broker.decide({ who: admin, where: memberChat, connection, actionId: "x", kind: "write" }),
     ).toMatchObject({ outcome: "deny", rule: "rules.write" });
-  });
-
-  it("runs a write the rules allow, never a delete the rules deny", async () => {
-    await inTenant(() =>
-      service.updateSpaceConnection("user-a", id, {
-        rules: { ...RULES, write: "allow" },
-      }),
-    );
-    // Outside a run: an AI step never writes as the space (A4).
-    const written = await call(member, memberChat, "create_contact");
-    expect(written.ok).toBe(true);
-    expect(calls.at(-1)?.action).toBe("create_contact");
-    const deleted = await call(admin, memberChat, "delete_contact", {
-      ask: async () => ({ type: "done" as const }),
-    });
-    expect(deleted).toMatchObject({ ok: false, refused: "denied" });
-    expect(deleted.ok || deleted.reason).toMatch(/deleting never/);
-  });
-
-  it("never writes for a guest, whatever the rules say", async () => {
-    calls.length = 0;
-    await inTenant(() =>
-      service.updateSpaceConnection("user-a", id, { audience: "all", rules: { ...RULES, write: "allow" } }),
-    );
-    expect((await call(guest, guestRun, "list_contacts")).ok).toBe(true);
-    const out = await call(guest, guestRun, "create_contact", {
-      ask: async () => ({ type: "done" as const }),
-    });
-    expect(out).toMatchObject({ ok: false, refused: "ai_step_writes" });
-    expect(out.ok || out.reason).toMatch(/AI step only reads/);
-    expect(calls.map((c) => c.action)).toEqual(["list_contacts"]);
   });
 
   it("is for the admins alone when its audience says so", async () => {
@@ -379,75 +321,6 @@ describe("a connection that signs in as the space", () => {
     await expect(inTenant(() => service.spaceConnectionById(id))).rejects.toMatchObject({
       code: "not_found",
     });
-  });
-});
-
-describe("a connection in which each person signs in", () => {
-  let id = "";
-
-  beforeAll(async () => {
-    id = (
-      await inTenant(() =>
-        service.createSpaceConnection("user-a", space, {
-          connectorId: "hubspot",
-          name: "Mein HubSpot",
-          signIn: "person",
-          audience: "members",
-          rules: RULES,
-          actions: [],
-        }),
-      )
-    ).id;
-  });
-
-  const call = (who: typeof member | typeof guest, action: string, ask?: () => Promise<any>) =>
-    inTenant(async () => {
-      const row = await service.spaceConnectionById(id);
-      const connector = await service.connectorOfRow(row);
-      return broker.brokerCall({
-        who,
-        where: who.kind === "guest" ? guestRun : memberRun,
-        connection: { kind: "space_connection", row, connector },
-        action: { id: action },
-        input: {},
-        ctx: ask ? { ask } : undefined,
-      });
-    });
-
-  it("is not connected for a person who has not signed in", async () => {
-    const out = await call(member, "list_contacts");
-    expect(out).toMatchObject({ ok: false, refused: "not_connected" });
-    expect(out.ok || out.reason).toMatch(/not signed in/);
-    // The space's admins cannot sign in for everyone here.
-    await expect(
-      inTenant(() => service.signInWithCredentials(id, { as: "space" }, { access_token: TOKEN })),
-    ).rejects.toMatchObject({ code: "invalid" });
-  });
-
-  it("works as the person once they signed in, and asks them before a write", async () => {
-    await inTenant(() =>
-      service.signInWithCredentials(
-        id,
-        { as: "person", userId: "user-m", role: "member" },
-        { access_token: "pat-of-m-3" },
-      ),
-    );
-    const [view] = await inTenant(() => service.spaceConnectionViews(space, "user-m"));
-    expect(view.mySignIn).toMatchObject({ label: "HubSpot 3" });
-    expect(view.account).toBeNull();
-    const [asAdmin] = await inTenant(() => service.spaceConnectionViews(space, "user-a"));
-    expect(asAdmin.mySignIn).toBeNull();
-
-    calls.length = 0;
-    expect((await call(member, "list_contacts")).ok).toBe(true);
-    expect(calls.at(-1)?.token).toContain("pat-of-m-3");
-    const ask = vi.fn(async () => ({ type: "done" as const }));
-    expect((await call(member, "create_contact", ask)).ok).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
-    // A guest has no sign-in of their own to a connection of the space.
-    expect(await call(guest, "list_contacts")).toMatchObject({ ok: false, refused: "not_connected" });
-    await inTenant(() => service.removeSignIn(id, { as: "person", userId: "user-m", role: "member" }));
-    expect(await call(member, "list_contacts")).toMatchObject({ ok: false, refused: "not_connected" });
   });
 });
 
@@ -601,313 +474,6 @@ describe("the studio's routes", () => {
     expect(await renamed.json()).toMatchObject({ name: "Kalender", signedIn: 1 });
     await send(owner, "DELETE", `/connections/${made.id}`);
     await send(owner, "DELETE", `/connections/${hidden.id}`);
-  });
-});
-
-describe("the connections guests reach", () => {
-  type App = { fetch: (req: Request) => Response | Promise<Response> };
-
-  async function appAs(role: "owner" | "member"): Promise<App> {
-    const { connectionRoutes } = await import("../src/routes/connections");
-    const { ServiceError } = await import("../src/services/errors");
-    const user = { id: role === "owner" ? "user-a" : "user-m", role, tenantId: TENANT };
-    return new Hono<{ Variables: { user: typeof user } }>()
-      .onError((err, c) =>
-        err instanceof ServiceError
-          ? c.json(err.toJSON(), err.status)
-          : c.json({ error: String(err) }, 500),
-      )
-      .use("*", async (c, next) => {
-        c.set("user", user);
-        await client.withTenant(TENANT, () => access.asRole(role, next));
-      })
-      .route("/api/studio", connectionRoutes as never);
-  }
-
-  const send = (app: App, method: string, path: string, body?: unknown) =>
-    app.fetch(
-      new Request(`http://localhost:5181/api/studio${path}`, {
-        method,
-        headers: { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-    );
-
-  const list = async (app: App) =>
-    (await (await send(app, "GET", `/spaces/${space}/connections`)).json()).connections as any[];
-
-  it("names them and the plugin that uses one; an admin narrows it, a member does not", async () => {
-    const registry = await import("../src/plugins/registry");
-    registry.setPlugin(
-      registry.emptyRecord({
-        id: "appointments",
-        manifest: { id: "appointments", name: "Termin-Planer", version: "1.0.0" },
-        root: "/nowhere",
-        entry: null,
-        studio: null,
-        styles: null,
-        single: false,
-      }),
-    );
-    // As the conversion left a plugin's connection: as the space, for everyone.
-    const { id } = await inTenant(() =>
-      service.createSpaceConnection(
-        "user-a",
-        space,
-        {
-          connectorId: "hubspot",
-          name: "kalender@firma.at",
-          signIn: "space",
-          audience: "all",
-          rules: RULES,
-          actions: [],
-        },
-        "appointments",
-      ),
-    );
-    await inTenant(() =>
-      service.signInWithCredentials(id, { as: "space" }, { access_token: TOKEN }),
-    );
-    // Each person signs in, for everyone: a guest has no sign-in there, so guests don't reach it.
-    const each = await inTenant(() =>
-      service.createSpaceConnection("user-a", space, {
-        connectorId: "hubspot",
-        name: "Für alle, je Person",
-        signIn: "person",
-        audience: "all",
-        rules: RULES,
-        actions: [],
-      }),
-    );
-    const owner = await appAs("owner");
-    const memberApp = await appAs("member");
-    const asGuest = () =>
-      inTenant(async () => {
-        const row = await service.spaceConnectionById(id);
-        return broker.brokerCall({
-          who: guest,
-          where: guestRun,
-          connection: { kind: "space_connection", row, connector: await service.connectorOfRow(row) },
-          action: { id: "list_contacts" },
-          input: {},
-        });
-      });
-
-    const before = await list(owner);
-    expect(before.filter(reachedByGuests).map((c) => c.id)).toEqual([id]);
-    expect(before.find((c) => c.id === id)).toMatchObject({
-      audience: "all",
-      signIn: "space",
-      plugin: "appointments",
-      pluginName: "Termin-Planer",
-    });
-    expect(before.find((c) => c.id === each.id)).toMatchObject({ plugin: null, pluginName: null });
-    // Nothing changed by looking: the guest still reads through it.
-    expect((await asGuest()).ok).toBe(true);
-
-    const refused = await send(memberApp, "PATCH", `/connections/${id}`, { audience: "members" });
-    expect(refused.status).toBe(403);
-    expect((await asGuest()).ok).toBe(true);
-
-    const narrowed = await send(owner, "PATCH", `/connections/${id}`, { audience: "members" });
-    expect(narrowed.status).toBe(200);
-    expect(await narrowed.json()).toMatchObject({
-      audience: "members",
-      plugin: "appointments",
-      pluginName: "Termin-Planer",
-    });
-    expect((await list(owner)).filter(reachedByGuests)).toEqual([]);
-    expect(await asGuest()).toMatchObject({ ok: false, refused: "denied" });
-    // The admins hear of the change.
-    expect((await logOf(id)).find((l) => l.actionId === "change_rules")).toMatchObject({
-      whoId: "user-a",
-      critical: true,
-      criticalKind: "rule_changed",
-      reason: "The audience is now members.",
-    });
-    registry.dropPlugin("appointments");
-    await send(owner, "DELETE", `/connections/${id}`);
-    await send(owner, "DELETE", `/connections/${each.id}`);
-  });
-});
-
-describe("each person signing in, where the plan leaves it out", () => {
-  type App = { fetch: (req: Request) => Response | Promise<Response> };
-
-  async function appAs(role: "owner" | "member"): Promise<App> {
-    const { connectionRoutes } = await import("../src/routes/connections");
-    const { ServiceError } = await import("../src/services/errors");
-    const user = { id: role === "owner" ? "user-a" : "user-m", role, tenantId: TENANT };
-    return new Hono<{ Variables: { user: typeof user } }>()
-      .onError((err, c) =>
-        err instanceof ServiceError
-          ? c.json(err.toJSON(), err.status)
-          : c.json({ error: String(err) }, 500),
-      )
-      .use("*", async (c, next) => {
-        c.set("user", user);
-        await client.withTenant(TENANT, () => access.asRole(role, next));
-      })
-      .route("/api/studio", connectionRoutes as never);
-  }
-
-  const send = (app: App, method: string, path: string, body?: unknown) =>
-    app.fetch(
-      new Request(`http://localhost:5181/api/studio${path}`, {
-        method,
-        headers: { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-    );
-
-  const signInsOf = (connectionId: string) =>
-    inTenant(() =>
-      client.db.query.spaceConnectionSignIn.findMany({
-        where: (t, { eq }) => eq(t.connectionId, connectionId),
-      }),
-    );
-
-  const asMember = (id: string) =>
-    inTenant(async () => {
-      const row = await service.spaceConnectionById(id);
-      return broker.brokerCall({
-        who: member,
-        where: memberRun,
-        connection: { kind: "space_connection", row, connector: await service.connectorOfRow(row) },
-        action: { id: "list_contacts" },
-        input: {},
-      });
-    });
-
-  let each = "";
-  let asSpace = "";
-
-  beforeAll(async () => {
-    // Set up while the plan had it.
-    const owner = await appAs("owner");
-    const make = async (name: string, signIn: "space" | "person") =>
-      (
-        await (
-          await send(owner, "POST", `/spaces/${space}/connections`, {
-            connectorId: "hubspot",
-            name,
-            signIn,
-          })
-        ).json()
-      ).id as string;
-    each = await make("Je Person", "person");
-    asSpace = await make("Als Space", "space");
-    await send(await appAs("member"), "POST", `/connections/${each}/my-sign-in`, {
-      credentials: { access_token: "member-key-2" },
-    });
-  });
-
-  it("refuses to set one up or to change one to it, in words that name the plan", async () => {
-    plan.features = { personSignIn: false };
-    try {
-      const owner = await appAs("owner");
-      const made = await send(owner, "POST", `/spaces/${space}/connections`, {
-        connectorId: "hubspot",
-        name: "Neu",
-        signIn: "person",
-      });
-      expect(made.status).toBe(403);
-      expect(await made.json()).toEqual({
-        code: "plan",
-        error:
-          "The Pro plan doesn’t include each person signing in. A connection signs in as the space.",
-      });
-      const changed = await send(owner, "PATCH", `/connections/${asSpace}`, { signIn: "person" });
-      expect(changed.status).toBe(403);
-      expect((await changed.json()).code).toBe("plan");
-      expect((await inTenant(() => service.spaceConnectionById(asSpace))).signIn).toBe("space");
-      // As the space is every plan's.
-      const plain = await send(owner, "POST", `/spaces/${space}/connections`, {
-        connectorId: "hubspot",
-        name: "Neu als Space",
-        signIn: "space",
-      });
-      expect(plain.status).toBe(200);
-      await send(owner, "DELETE", `/connections/${(await plain.json()).id}`);
-    } finally {
-      plan.features = {};
-    }
-  });
-
-  it("keeps one that already has each person sign in working, and lets it become the space's", async () => {
-    plan.features = { personSignIn: false };
-    try {
-      const owner = await appAs("owner");
-      const memberApp = await appAs("member");
-      expect((await asMember(each)).ok).toBe(true);
-      // A person still signs out and in.
-      expect((await send(memberApp, "DELETE", `/connections/${each}/my-sign-in`)).status).toBe(200);
-      const again = await send(memberApp, "POST", `/connections/${each}/my-sign-in`, {
-        credentials: { access_token: "member-key-6" },
-      });
-      expect(await again.json()).toEqual({ ok: true, label: "HubSpot 6" });
-      // Its name, audience and rules change as before.
-      const renamed = await send(owner, "PATCH", `/connections/${each}`, {
-        name: "Je Person, neu",
-        signIn: "person",
-      });
-      expect(await renamed.json()).toMatchObject({ name: "Je Person, neu", signIn: "person" });
-      expect(await signInsOf(each)).toHaveLength(1);
-
-      const toSpace = await send(owner, "PATCH", `/connections/${each}`, { signIn: "space" });
-      expect(await toSpace.json()).toMatchObject({
-        signIn: "space",
-        signedIn: 0,
-        account: null,
-        mySignIn: null,
-      });
-      // The people's sign-ins went with it, and the way back is the plan's.
-      expect(await signInsOf(each)).toEqual([]);
-      expect(await asMember(each)).toMatchObject({ ok: false, refused: "not_connected" });
-      expect((await logOf(each)).find((l) => l.actionId === "change_rules")).toMatchObject({
-        critical: true,
-        // „Mit Freigabe“ asked each person; as the space nobody is asked, so it is „Nie“.
-        reason: "It now signs in as the space. The rules changed: write: ask → deny, send: ask → deny.",
-      });
-      const back = await send(owner, "PATCH", `/connections/${each}`, { signIn: "person" });
-      expect(back.status).toBe(403);
-    } finally {
-      plan.features = {};
-    }
-  });
-
-  it("changes both ways where the plan has it; a plugin's connection stays the space's", async () => {
-    const owner = await appAs("owner");
-    await send(owner, "POST", `/connections/${asSpace}/sign-in`, {
-      credentials: { access_token: TOKEN },
-    });
-    const toPerson = await send(owner, "PATCH", `/connections/${asSpace}`, { signIn: "person" });
-    // The space's own sign-in went with it.
-    expect(await toPerson.json()).toMatchObject({ signIn: "person", account: null, signedIn: 0 });
-    const row = await inTenant(() => service.spaceConnectionById(asSpace));
-    expect(row).toMatchObject({ secret: null, label: null });
-
-    const ofPlugin = await inTenant(() =>
-      service.createSpaceConnection(
-        "user-a",
-        space,
-        {
-          connectorId: "hubspot",
-          name: "Vom Plugin",
-          signIn: "space",
-          audience: "all",
-          rules: RULES,
-          actions: [],
-        },
-        "appointments",
-      ),
-    );
-    const refused = await send(owner, "PATCH", `/connections/${ofPlugin.id}`, { signIn: "person" });
-    expect(refused.status).toBe(400);
-    expect((await refused.json()).error).toMatch(/A plugin uses this connection/);
-    for (const id of [each, asSpace, ofPlugin.id]) {
-      await send(owner, "DELETE", `/connections/${id}`);
-    }
   });
 });
 

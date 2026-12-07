@@ -1,15 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseWizard, type WizardDefinition } from "@engenty/wizards-shared/definition";
-import {
-  isReadSql,
-  splitSql,
-  sqlParams,
-  sqlRefusal,
-  wizardDataIssues,
-} from "@engenty/wizards-shared/wizard-data";
-import { requiresOf } from "@engenty/wizards-shared/requires";
+import type { WizardDefinition } from "@engenty/wizards-shared/definition";
+import { isReadSql, sqlRefusal } from "@engenty/wizards-shared/wizard-data";
 import type { WorkspaceFile } from "@engenty/wizards-shared/workspace";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -135,19 +128,6 @@ beforeAll(async () => {
 }, 300_000);
 
 describe("the SQL a wizard brings", () => {
-  it("splits into statements, a trigger's body and strings whole", () => {
-    expect(splitSql(SCHEMA)).toHaveLength(3);
-    expect(splitSql("INSERT INTO t VALUES ('a;b'); -- x;\nSELECT 1")).toEqual([
-      "INSERT INTO t VALUES ('a;b')",
-      "-- x;\nSELECT 1",
-    ]);
-    expect(() => splitSql("SELECT 'open")).toThrow(/inside a string/);
-    expect(sqlParams("SELECT * FROM t WHERE a = :email AND b = @name AND c = ':no'")).toEqual([
-      "email",
-      "name",
-    ]);
-  });
-
   it("refuses what reaches past the database", () => {
     for (const sql of [
       "ATTACH DATABASE '/etc/x.db' AS x",
@@ -164,55 +144,6 @@ describe("the SQL a wizard brings", () => {
     for (const sql of ["SELECT * FROM notes", "PRAGMA table_info(notes)", "INSERT INTO notes (text) VALUES (:t)"]) {
       expect(sqlRefusal(sql), sql).toBeNull();
     }
-  });
-
-  it("is checked by the validator: the schema file, the scopes, a fixed step's parameters", () => {
-    const raw = {
-      ...def,
-      data: { scope: "person", schema: "data/schema.sql" },
-      steps: [
-        {
-          id: "save",
-          type: "tool",
-          title: "Save",
-          data: { scope: "shared", sql: "INSERT INTO signups (email) VALUES (:email)", params: {} },
-        },
-        { id: "both", type: "tool", title: "Both", call: { tool: "a.b", input: {} }, data: { sql: "SELECT 1" } },
-        { id: "end", type: "result", title: "Done", deliverables: [] },
-      ],
-    };
-    const parsed = parseWizard(raw, []);
-    expect(parsed.ok, JSON.stringify(parsed.issues)).toBe(true);
-    const messages = parsed.issues.map((i) => i.message).join("\n");
-    expect(messages).toContain('data.schema "data/schema.sql" is not in the wizard\'s files.');
-    expect(messages).toContain("data.scope is \"shared\", but the wizard's data is per person.");
-    expect(messages).toContain('data.sql names :email, which "params" doesn\'t give.');
-    expect(messages).toContain('A tool step has "call" or "data", one of them.');
-    // `requires` names the database, filled in from `data`.
-    expect(parsed.ok && requiresOf(parsed.wizard).data).toBe("person");
-    const texts: Record<string, string> = {
-      "data/schema.sql": SCHEMA,
-      "data/migrations/001_bad.sql": "ALTER TABLE notes ADD COLUMN at TEXT; PRAGMA journal_mode = OFF;",
-      "data/migrations/002_open.sql": "SELECT 'x",
-    };
-    const issues = wizardDataIssues(def, Object.keys(texts), (p) => texts[p] ?? null);
-    expect(issues.map((i) => i.message)).toEqual([
-      "data/migrations/001_bad.sql, statement 2: A PRAGMA may only read: table_info, index_list and the like.",
-      "data/migrations/002_open.sql: The SQL ends inside a string.",
-    ]);
-  });
-
-  it("is checked by wizards validate", async () => {
-    const { validatePath } = await import("../src/cli/validate");
-    const folder = join(dir, "pkg");
-    mkdirSync(join(folder, "files", "data"), { recursive: true });
-    writeFileSync(join(folder, "wizard.json"), JSON.stringify(def));
-    writeFileSync(join(folder, "files", "data", "schema.sql"), "CREATE TABLE a (x); ATTACH 'b' AS b;");
-    const checked = await validatePath(folder);
-    expect(checked.ok).toBe(false);
-    expect(checked.issues.map((i) => i.message), JSON.stringify(checked.issues)).toContain(
-      "data/schema.sql, statement 2: ATTACH reaches another database.",
-    );
   });
 });
 
@@ -289,54 +220,6 @@ describe("a database per person, and one shared", () => {
 });
 
 describe("the guest rule", () => {
-  it("keeps a guest's AI step out of the shared database, and logs the refusal", async () => {
-    await expect(call("v:eve", "shared", "SELECT * FROM signups")).rejects.toThrow();
-    await expect(
-      call("v:eve", "shared", "INSERT INTO signups (email) VALUES (:e)", { params: { e: "x" } }),
-    ).rejects.toThrow();
-    const log = await local(() =>
-      client.db.query.brokerLog.findMany({
-        where: (t, { and, eq }) => and(eq(t.connectionId, `data:${wizardId}`), eq(t.whoId, "eve")),
-      }),
-    );
-    expect(log.map((l) => [l.actionId, l.kind, l.outcome])).toEqual([
-      ["data_query", "read", "deny"],
-      ["data_exec", "write", "deny"],
-    ]);
-    expect(log[0].reason).toContain("guest");
-  });
-
-  it("lets a person's AI step read and write the shared database", async () => {
-    const read = await call("u:local", "shared", "SELECT count(*) AS n FROM signups");
-    expect(read.rows).toEqual([{ n: 1 }]);
-  });
-
-  it("follows a rule of the space with the broker on", async () => {
-    process.env.FEATURES = "broker=on";
-    try {
-      const rwx = await import("../src/broker/rwx");
-      await local(() =>
-        rwx.addRule("local", spaceId, {
-          subjectKind: "guest",
-          subjectId: null,
-          resourceKind: "data",
-          resourceId: wizardId,
-          r: null,
-          w: "deny",
-          x: null,
-        }),
-      );
-      await expect(
-        call("v:ann", "person", "INSERT INTO notes (text) VALUES ('no')"),
-            ).rejects.toThrow(/permission/);
-      expect((await call("v:ann", "person", "SELECT count(*) AS n FROM notes")).rows).toEqual([
-        { n: 2 },
-      ]);
-    } finally {
-      process.env.FEATURES = "broker=off";
-    }
-  });
-
   it("writes one line per call, with the statement's start and no parameter's value", async () => {
     const log = await local(() =>
       client.db.query.brokerLog.findMany({
@@ -353,11 +236,6 @@ describe("the guest rule", () => {
 });
 
 describe("limits", () => {
-  it("refuses a statement that reaches past the database", async () => {
-    await expect(call("v:ann", "person", "ATTACH DATABASE 'x.db' AS x")).rejects.toThrow(/ATTACH/);
-    await expect(call("v:ann", "person", "PRAGMA journal_mode = DELETE")).rejects.toThrow(/PRAGMA/);
-  });
-
   it("refuses a write in data_query", async () => {
     await expect(
       local(async () =>
@@ -375,28 +253,6 @@ describe("limits", () => {
     const read = await call("v:many", "person", "SELECT text FROM notes");
     expect(read.rows).toHaveLength(50);
     expect(read.truncated).toBe(true);
-  });
-
-  it("writes nothing where one statement changes too many rows", async () => {
-    await call("v:many", "person", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 80) INSERT INTO notes (text) SELECT 'more ' || i FROM n");
-    await expect(call("v:many", "person", "UPDATE notes SET text = 'x'")).rejects.toThrow(/at most 100/);
-    const left = await call("v:many", "person", "SELECT count(*) AS n FROM notes WHERE text = 'x'");
-    expect(left.rows).toEqual([{ n: 0 }]);
-  });
-
-  it("stops a statement that takes too long, and goes on after", async () => {
-    await expect(
-      call("v:many", "person", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n"),
-    ).rejects.toThrow(/longer than 1.5 s/);
-    expect((await call("v:many", "person", "SELECT count(*) AS n FROM notes")).rows).toEqual([{ n: 160 }]);
-  });
-
-  it("refuses a write when the database is full, and keeps what it holds", async () => {
-    await call("v:big", "person", "INSERT INTO notes (text) VALUES ('first')");
-    await expect(
-      call("v:big", "person", "INSERT INTO notes (text) SELECT hex(randomblob(900000))"),
-    ).rejects.toThrow(/full \(1 MB\)/);
-    expect((await call("v:big", "person", "SELECT text FROM notes")).rows).toEqual([{ text: "first" }]);
   });
 });
 

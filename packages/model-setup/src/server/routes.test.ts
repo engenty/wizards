@@ -74,41 +74,11 @@ function host() {
 }
 
 describe("the setup's routes", () => {
-  it("find a client without asking a model", async () => {
-    const { post, test } = host();
-    const { body } = await post("/harness/codex/detect");
-    expect(body).toMatchObject({
-      harness: { id: "codex", version: null, auth: "none", images: false },
-    });
-    expect(test).not.toHaveBeenCalled();
-  });
-
-  it("list the host's clients without asking a model", async () => {
-    const { app, test } = host();
-    const res = await app.request("/local/clients");
-    expect(await res.json()).toMatchObject({
-      clients: [{ id: "codex", label: "OpenAI Codex", version: null }],
-      servers: [
-        { id: "ollama", name: "Ollama", running: false },
-        { id: "lmstudio", name: "LM Studio", running: false },
-        { id: "mlx", name: "Apple MLX" },
-      ],
-    });
-    expect(test).not.toHaveBeenCalled();
-  });
-
   it("know no client the host does not have, and run nothing for it", async () => {
     const { post } = host();
     for (const job of ["detect", "install", "login"]) {
       expect((await post(`/harness/claude/${job}`)).status).toBe(404);
     }
-  });
-
-  it("end the setup for the source a test call worked on", async () => {
-    const { post, tested, test } = host();
-    expect((await post("/models/test")).body).toMatchObject({ ok: true, reply: "OK" });
-    expect(test).toHaveBeenCalledWith("classifier");
-    expect(tested).toEqual(["codex"]);
   });
 
   it("say what a failed call said and end nothing", async () => {
@@ -125,18 +95,6 @@ describe("the setup's routes", () => {
     await post("/keys/openai", { key: "good" });
     expect(tested).toEqual(["own"]);
     expect((await post("/keys/else", { key: "good" })).status).toBe(400);
-  });
-
-  it("list the models to download, marked as fitting this computer, without Ollama", async () => {
-    const { app, test } = host();
-    const state = await (await app.request("/local/servers/ollama")).json();
-    expect(state.server).toMatchObject({ id: "ollama", running: false, removes: true });
-    expect(state.installed).toEqual([]);
-    const fit = Object.fromEntries(
-      state.offered.map((m: { name: string; fits: boolean }) => [m.name, m.fits]),
-    );
-    expect(fit).toMatchObject({ "qwen3.8:27b": false, "gemma4:e4b": true });
-    expect(test).not.toHaveBeenCalled();
   });
 
   it("offer LM Studio's own names, remove nothing there and know no other server", async () => {

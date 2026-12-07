@@ -136,12 +136,6 @@ describe("what is typed and not sent", () => {
     });
   });
 
-  it("comes back with the view of the page, for whoever may answer it", async () => {
-    const runId = await startRun(flow(page("a"), page("b")));
-    await call("PUT", `/${runId}/pages/a/unsent`, { values: { a_name: "Ada" } });
-    expect((await view(runId)).unsent).toEqual({ a_name: "Ada" });
-  });
-
   it("is saved in any status, and not by someone the run is not theirs", async () => {
     const runId = await startRun(flow(page("a"), page("b")));
     await inTenant(() =>

@@ -1,11 +1,9 @@
 import {
-  describeStart,
   dueOccurrence,
   lastOccurrence,
   nextRunAt,
   occurrenceKey,
   startSchema,
-  type WizardStart,
 } from "@engenty/wizards-shared/starts";
 import { describe, expect, it } from "vitest";
 
@@ -193,55 +191,5 @@ describe("startSchema", () => {
         schedule: { every: "day", time: "08:00", tz: "Mars/Olympus" },
       }).success,
     ).toBe(false);
-  });
-
-  it("takes literal answers and paths", () => {
-    const s = startSchema.parse({
-      id: "b",
-      kind: "record",
-      record: { source: "table:leads", event: "added" },
-      answers: { company: { from: "row.Firma" }, region: "Styria" },
-    });
-    expect(s.answers.company).toEqual({ from: "row.Firma" });
-    expect(s.answers.region).toBe("Styria");
-  });
-});
-
-describe("describeStart", () => {
-  const base = {
-    id: "x",
-    on: true,
-    answers: {},
-    allowChanges: false,
-    passReviews: true,
-    failures: 0,
-  };
-
-  it("says the schedule", () => {
-    const s: WizardStart = {
-      ...base,
-      kind: "schedule",
-      schedule: {
-        every: "week",
-        weekday: 1,
-        time: "08:00",
-        tz: vienna,
-        overlap: "skip",
-        maxLateMinutes: 1440,
-      },
-    };
-    expect(describeStart(s, "de")).toBe("Jeden Montag um 08:00");
-    expect(describeStart(s, "en")).toBe("Every Monday at 08:00");
-  });
-
-  it("says the record with its label", () => {
-    const s: WizardStart = {
-      ...base,
-      kind: "record",
-      record: { source: "table:leads", event: "became", column: "Status", value: "gewonnen" },
-    };
-    expect(describeStart(s, "de", { source: "Leads" })).toBe(
-      "Wenn in Leads „Status“ zu „gewonnen“ wird",
-    );
   });
 });

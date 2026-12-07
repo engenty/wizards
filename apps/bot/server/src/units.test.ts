@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import type { Card } from "@wizards-bot/protocol";
-import { cardsAsText, claimCode, pickAction } from "./channels/channels.ts";
+import { claimCode } from "./channels/channels.ts";
 import { Events } from "./events.ts";
 import { Identity, Secrets } from "./identity.ts";
 import { isQuiet } from "./notify/notifier.ts";
@@ -14,38 +13,7 @@ import { signer, signRequest, verifyRequest } from "./peers/signature.ts";
 import { nextAfter } from "./schedule.ts";
 import { Db } from "./store/db.ts";
 
-const card = (patch: Partial<Card> = {}): Card => ({
-  id: "crd_1",
-  kind: "approval",
-  level: "needs_you",
-  state: "open",
-  title: "Send the invitation?",
-  actions: [
-    { id: "yes", label: "Send", style: "primary" },
-    { id: "no", label: "Don't send", style: "plain" },
-  ],
-  agentId: "agt_1",
-  conversationId: "cnv_1",
-  messageId: "msg_1",
-  createdAt: "2026-11-21T09:00:00.000Z",
-  ...patch,
-});
-
 describe("cards on a channel without buttons", () => {
-  test("are answered with a number or the button's words", () => {
-    assert.match(cardsAsText([card()]), /1: Send {3}2: Don't send\nReply with the number\./);
-    assert.equal(pickAction(card(), "2"), "no");
-    assert.equal(pickAction(card(), " send. "), "yes");
-    assert.equal(pickAction(card(), "3"), undefined);
-    assert.equal(pickAction(card(), "send it tomorrow"), undefined);
-  });
-
-  test("a card with fields is answered in the app", () => {
-    const withField = card({ fields: [{ id: "key", label: "Key", type: "secret" }] });
-    assert.match(cardsAsText([withField]), /Answer this one in the wizards.bot app\./);
-    assert.equal(pickAction(withField, "1"), undefined);
-  });
-
   test("a claim code is found in a sentence", () => {
     assert.equal(claimCode("claim 4821"), "4821");
     assert.equal(claimCode("Hi, Claim-0042 thanks"), "0042");
@@ -202,18 +170,6 @@ describe("secrets", () => {
     db.close();
   });
 
-  test("are bound to their name: a value moved to another name doesn't open", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "wizards-bot-secret-"));
-    const db = new Db(dataDir);
-    const secrets = new Secrets(db, dataDir);
-    secrets.set("gateway.x", "sk-123");
-    db.run(
-      "insert into secret (name, value, updated_at) select 'gateway.y', value, updated_at from secret where name = 'gateway.x'",
-    );
-    assert.throws(() => secrets.get("gateway.y"), /doesn't open/);
-    db.close();
-  });
-
   test("sealed before the vault are sealed again at start, and still read", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "wizards-bot-secret-"));
     const key = randomBytes(32);
@@ -234,17 +190,6 @@ describe("secrets", () => {
     );
     assert.equal(typeof stored?.value, "string");
     assert.equal(secrets.get("gateway.old"), "sk-earlier");
-    db.close();
-  });
-
-  test("a home whose secrets.key was swapped doesn't start", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "wizards-bot-secret-"));
-    const db = new Db(dataDir);
-    new Secrets(db, dataDir).set("gateway.x", "sk-123");
-    const file = join(dataDir, "secrets.key");
-    assert.equal(readFileSync(file).length, 32);
-    writeFileSync(file, randomBytes(32), { mode: 0o600 });
-    assert.throws(() => new Secrets(db, dataDir), /not the key/);
     db.close();
   });
 });

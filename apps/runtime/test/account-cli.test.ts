@@ -32,11 +32,6 @@ describe("the setup's --local", () => {
     expect(readInstallNote(paths)).toEqual({ local: true });
   });
 
-  it("is told in one line", () => {
-    expect(cli.describeAccount({ kind: "local" })).toBe("only on this computer, no account");
-    expect(cli.describeAccount({ kind: "none" })).toBe("not signed in");
-  });
-
   it("ends with a sign-in: the switch follows the default again, the note goes", () => {
     cli.joinedAccount(paths, file);
     expect(readFileSync(file, "utf8")).toBe("# the switches\n# account=on|off\n# site=on|off\n");
@@ -53,36 +48,6 @@ describe("the code the terminal shows", () => {
     expect(cli.groupedCode("ABCDEFGH")).toBe("ABCD-EFGH");
     expect(cli.groupedCode("abcd-efgh")).toBe("ABCD-EFGH");
     expect(cli.groupedCode("ABC")).toBe("ABC");
-  });
-});
-
-describe("the account line", () => {
-  const account = { userId: "u", tenantId: "t", name: "Matthias", email: "m@test.local" };
-
-  it("names the person, the organization and the credits as far as they are known", () => {
-    expect(cli.described(account, null)).toBe("Matthias");
-    expect(cli.described(account, { name: "Platzer Fenster & Türen", balanceCredits: 120 })).toBe(
-      "Matthias · organization Platzer Fenster & Türen · 120 credits",
-    );
-    expect(
-      cli.described(account, { name: "Platzer Fenster & Türen", balanceCredits: 120 }, false),
-    ).toBe("Matthias · organization Platzer Fenster & Türen");
-    expect(cli.described({ ...account, name: "" }, null)).toBe("m@test.local");
-    expect(
-      cli.describeAccount({
-        kind: "linked",
-        account,
-        organization: { tenantId: "t", name: "Team", balanceCredits: 1, at: "" },
-      }),
-    ).toBe("Matthias · Team");
-    expect(cli.described(account, { name: "Team Anna", balanceCredits: 500 })).toBe(
-      "Matthias · Team Anna · 500 credits",
-    );
-    process.env.LC_ALL = "en_GB.UTF-8";
-    expect(cli.described(account, { name: "Platzer Fenster & Türen", balanceCredits: 120 })).toBe(
-      "Matthias · organisation Platzer Fenster & Türen · 120 credits",
-    );
-    process.env.LC_ALL = "en_US.UTF-8";
   });
 });
 

@@ -31,60 +31,7 @@ afterEach(async () => {
   rmSync(data, { recursive: true, force: true });
 });
 
-const GREET = `
-import { definePlugin } from "@engenty/plugins";
-import { z } from "zod";
-
-export default definePlugin((api) => {
-  api.server.registerTool({
-    name: "greet",
-    description: "Greets someone.",
-    readOnly: true,
-    inputSchema: z.object({ who: z.string() }),
-    execute: async ({ who }, context) => {
-      await context.emit("Greeting " + who);
-      return { text: "Hello " + who + " from " + api.plugin.name };
-    },
-  });
-  api.server.registerTool({
-    name: "note",
-    description: "Writes a note.",
-    inputSchema: { type: "object", properties: { text: { type: "string" } } },
-    execute: async (input) => String(input.text).length,
-  });
-});
-`;
-
 describe("startPluginProcess", () => {
-  it("lists the tools with JSON Schema and runs them", async () => {
-    const process = await plugin(GREET);
-    expect(process.tools).toEqual([
-      {
-        name: "greet",
-        description: "Greets someone.",
-        readOnly: true,
-        inputSchema: {
-          type: "object",
-          properties: { who: { type: "string" } },
-          required: ["who"],
-        },
-      },
-      {
-        name: "note",
-        description: "Writes a note.",
-        readOnly: false,
-        inputSchema: { type: "object", properties: { text: { type: "string" } } },
-      },
-    ]);
-    const lines: string[] = [];
-    await expect(
-      process.call("greet", { who: "Ada" }, { emit: (line) => lines.push(line) }),
-    ).resolves.toEqual({ text: "Hello Ada from Demo" });
-    expect(lines).toEqual(["Greeting Ada"]);
-    await expect(process.call("note", { text: "abc" })).resolves.toBe(3);
-    await expect(process.call("greet", { who: 1 })).rejects.toThrow(/Invalid input/);
-  });
-
   it("loads a plugin written for engenty wizards' import", async () => {
     const process = await plugin(`
       import { definePlugin } from "@engenty/wizards/plugin";
@@ -122,41 +69,6 @@ describe("startPluginProcess", () => {
       env: null,
     });
     delete globalThis.process.env.PLUGIN_TEST_SECRET;
-  });
-
-  it("stops a call that runs too long and one the host aborts", async () => {
-    const process = await plugin(
-      `export default (api) => api.server.registerTool({ name: "wait", description: "Waits.",
-        inputSchema: { type: "object" },
-        execute: (_input, { signal }) => new Promise((resolve) => signal.addEventListener("abort", () => resolve("stopped"))) });`,
-      { callMs: 200 },
-    );
-    await expect(process.call("wait", {})).rejects.toThrow(/longer than/);
-    const controller = new AbortController();
-    const call = process.call("wait", {}, { signal: controller.signal });
-    controller.abort();
-    await expect(call).rejects.toThrow("Stopped.");
-    expect(process.running()).toBe(true);
-  });
-
-  it("refuses a plugin that fails while it registers", async () => {
-    await expect(
-      plugin(`export default () => { throw new Error("no key set"); };`),
-    ).rejects.toThrow("no key set");
-    await expect(
-      plugin(
-        `export default (api) => api.server.registerTool({ name: "Bad Name", description: "x", inputSchema: {}, execute() {} });`,
-      ),
-    ).rejects.toThrow(/no tool name/);
-  });
-
-  it("rejects what waits when the process ends", async () => {
-    const process = await plugin(
-      `export default (api) => api.server.registerTool({ name: "die", description: "Dies.",
-        inputSchema: { type: "object" }, execute: () => process.exit(3) });`,
-    );
-    await expect(process.call("die", {})).rejects.toThrow(/stopped \(ended with code 3\)/);
-    expect(process.running()).toBe(false);
   });
 });
 

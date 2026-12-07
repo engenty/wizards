@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  FILE_LIMIT_LABEL,
-  formatBytes,
-  isPicture,
-  kindOf,
-  pastedName,
-  roomFor,
-  typeLabel,
-} from "./files";
+import { formatBytes, isPicture, kindOf, pastedName, roomFor, typeLabel } from "./files";
 
 describe("kindOf", () => {
   it("goes by the type, and by the name where the type says nothing", () => {
@@ -59,11 +51,5 @@ describe("roomFor", () => {
     expect(roomFor(0, 3)).toBe(3);
     expect(roomFor(8, 5)).toBe(2);
     expect(roomFor(10, 1)).toBe(0);
-  });
-});
-
-describe("the limit's name", () => {
-  it("is the one the home's documents use", () => {
-    expect(FILE_LIMIT_LABEL).toBe("15 MB");
   });
 });

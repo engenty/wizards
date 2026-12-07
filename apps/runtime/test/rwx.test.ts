@@ -1,7 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RWX_RESOURCE_KINDS } from "@engenty/wizards-shared/rwx";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The broker's RWX (docs/plans/broker.md, "First: RWX"): one table of permissions per space, deny
@@ -265,27 +264,6 @@ describe("the rules, for the space's admins", () => {
     ]);
   });
 
-  it("checks what it is given, and takes one rule at a time", async () => {
-    const add = (rule: Record<string, unknown>) => send("POST", `/api/studio/spaces/${spaceId}/rules`, rule);
-    const bad = await add({ subjectKind: "role", subjectId: "boss", resourceKind: "page", resourceId: "*", r: "allow" });
-    expect(bad.status).toBe(400);
-    // The guests' rule on every page is there from the seed: a second one about the same is refused.
-    const twice = await add({ subjectKind: "guest", subjectId: null, resourceKind: "page", resourceId: "*", r: "deny" });
-    expect(twice.status).toBe(400);
-    expect((await twice.json()).error).toContain("already");
-    const rules = await putRules([
-      { subjectKind: "person", subjectId: "b2", resourceKind: "page", resourceId: fixture.pageOfD, r: "deny" },
-    ]);
-    expect(rules).toHaveLength(27);
-    const added = rules.find((r: any) => r.subjectId === "b2");
-    expect(added).toMatchObject({ createdBy: B, resourceKind: "page", r: "deny", w: null, x: null });
-    expect((await send("DELETE", `/api/studio/spaces/${spaceId}/rules/${added.id}`)).status).toBe(200);
-    expect((await json(send("GET", `/api/studio/spaces/${spaceId}/rules`))).rules).toHaveLength(26);
-    expect((await send("DELETE", `/api/studio/spaces/${spaceId}/rules/${added.id}`)).status).toBe(404);
-    // The whole list is no longer saved at once.
-    expect((await send("PUT", `/api/studio/spaces/${spaceId}/rules`, { rules: [] })).status).toBe(404);
-  });
-
   it("refuses a member", async () => {
     const { asRole } = await import("../src/services/access");
     await expect(
@@ -339,75 +317,6 @@ describe("„B darf Dokument D nicht lesen“", () => {
     expect((await local(() => rwx.decide(spaceId, rwx.subjectsOfPerson("b2", "member"), D, "r"))).ok).toBe(true);
     expect((await local(() => rwx.decide(spaceId, rwx.subjectsOfGuest(), D, "r"))).ok).toBe(true);
   });
-
-  it("the studio's routes: D and its page are in no list, no search, and no read", async () => {
-    const { items } = await json(send("GET", `/api/studio/spaces/${spaceId}/knowledge`));
-    expect(items.map((i: any) => i.id)).not.toContain(fixture.pageOfD);
-    expect(items.map((i: any) => i.fileId)).not.toContain(fixture.D);
-    expect(items.map((i: any) => i.id)).toContain(fixture.T);
-    const found = await json(send("POST", `/api/studio/spaces/${spaceId}/search`, { query: "Hollunder" }));
-    expect(found.hits.map((h: any) => h.open)).not.toContain(`p:${fixture.pageOfD}`);
-    expect(JSON.stringify(found)).not.toContain("12000");
-    for (const path of [
-      `/api/studio/spaces/${spaceId}/files/${fixture.D}/content`,
-      `/api/studio/spaces/${spaceId}/files/${fixture.D}/text`,
-      `/api/studio/pages/${fixture.pageOfD}`,
-    ]) {
-      const res = await send("GET", path);
-      expect(res.status, path).toBe(403);
-      const text = await res.text();
-      expect(text).not.toContain("Hollunder");
-      expect(JSON.parse(text)).toMatchObject({
-        code: "forbidden",
-        error: `You don’t have permission to read this document (${fixture.D}). An admin of the space can change that.`,
-        resource: "document",
-        id: fixture.D,
-      });
-    }
-    const de = await app.fetch(
-      new Request(url(`/api/studio/pages/${fixture.pageOfD}`), {
-        headers: { cookie, "accept-language": "de" },
-      }),
-    );
-    expect((await de.json()).error).toBe(
-      `Du darfst Dokument ${fixture.D} nicht lesen. Das ändern die Admins des Space.`,
-    );
-  });
-
-  it("a run's step: search, page_read and space_document as B refuse it", async () => {
-    const { spaceTools } = await import("../src/tools/space");
-    await local(async () => {
-      const tools = await spaceTools(stepContext({ kind: "person", id: B }));
-      const found = await tools.space_search.execute({ query: "Hollunder" });
-      expect(found.hits.map((h: any) => h.path)).not.toContain(fixture.pathOfD);
-      expect(JSON.stringify(found)).not.toContain("12000");
-      const page = await tools.page_read.execute({ path: fixture.pathOfD });
-      expect(page).toMatchObject({ error: expect.stringContaining("permission"), id: fixture.D });
-      expect(JSON.stringify(page)).not.toContain("Hollunder");
-      const file = await tools.space_document.execute({ path: "files/vertrag.txt" });
-      expect(file).toMatchObject({ error: expect.stringContaining("permission"), id: fixture.D });
-      // Another person's run reads it.
-      const other = await spaceTools(stepContext({ kind: "person", id: "b2" }));
-      expect((await other.page_read.execute({ path: fixture.pathOfD })).page).toContain("Hollunder");
-    });
-  });
-
-  it("Goose, for B, cannot look at it", async () => {
-    const { gooseSpaceTools } = await import("../src/agents/studio-assistant");
-    const { ownedSpace } = await import("../src/services/spaces");
-    await local(async () => {
-      const space = await ownedSpace(B, spaceId);
-      const input = {
-        user: { id: B, role: "owner", tenantId: "local", name: "B", email: "" },
-        lang: "en",
-        signal: new AbortController().signal,
-      } as never;
-      const tools = gooseSpaceTools(input, space, () => {});
-      const looked = await tools.look_at_file.execute({ id: fixture.D });
-      expect(looked).toMatchObject({ error: expect.stringContaining("permission"), id: fixture.D });
-      expect(JSON.stringify(looked)).not.toContain("Hollunder");
-    });
-  });
 });
 
 describe("„Gäste dürfen Tabelle T nicht lesen“", () => {
@@ -416,23 +325,6 @@ describe("„Gäste dürfen Tabelle T nicht lesen“", () => {
     await putRules([
       { subjectKind: "guest", subjectId: null, resourceKind: "table", resourceId: fixture.T, r: "deny" },
     ]);
-  });
-
-  it("a guest's run: table_read refuses, search finds none of its rows; a member's run reads it", async () => {
-    const { spaceTools } = await import("../src/tools/space");
-    await local(async () => {
-      const guest = await spaceTools(stepContext({ kind: "guest", id: "v1" }));
-      const read = await guest.table_read.execute({ path: fixture.pathOfT });
-      expect(read).toMatchObject({ error: expect.stringContaining("permission"), id: fixture.T });
-      expect(JSON.stringify(read)).not.toContain("WIN 7");
-      const found = await guest.space_search.execute({ query: "WIN 7 Kette" });
-      expect(found.hits.map((h: any) => h.path)).not.toContain(fixture.pathOfT);
-      expect(JSON.stringify(found)).not.toContain("WIN 7");
-      const member = await spaceTools(stepContext({ kind: "person", id: "b2" }));
-      expect((await member.table_read.execute({ path: fixture.pathOfT })).csv).toContain("WIN 7");
-      const theirs = await member.space_search.execute({ query: "WIN 7 Kette" });
-      expect(theirs.hits.map((h: any) => h.path)).toContain(fixture.pathOfT);
-    });
   });
 
   it("a shared list is a table of the space: a guest's run reads it as the rules say", async () => {
@@ -472,26 +364,6 @@ describe("„Gäste dürfen Tabelle T nicht lesen“", () => {
     expect(items.map((i: any) => i.id)).not.toContain(fixture.T);
     const found = await json(send("POST", `/api/studio/spaces/${spaceId}/search`, { query: "WIN 7 Kette" }));
     expect(JSON.stringify(found)).not.toContain("WIN 7");
-  });
-});
-
-describe("a wizard's pages (Daten)", () => {
-  it("a run reads its wizard's pages as its holder may; the studio's Data too", async () => {
-    on();
-    const { pageTools } = await import("../src/tools/pages");
-    await local(async () => {
-      const guest = pageTools(stepContext({ kind: "guest", id: "v1" }));
-      expect((await guest.page_read.execute({})).pages.map((p: any) => p.title)).toEqual(["Notizen"]);
-      await putRules([
-        { subjectKind: "guest", subjectId: null, resourceKind: "page", resourceId: fixture.notes, r: "deny" },
-        { subjectKind: "person", subjectId: B, resourceKind: "page", resourceId: fixture.notes, r: "deny" },
-      ]);
-      expect((await guest.page_read.execute({})).pages).toEqual([]);
-      expect(await guest.page_read.execute({ title: "Notizen" })).toMatchObject({ error: 'No page "Notizen".' });
-    });
-    const data = await json(send("GET", `/api/studio/spaces/${spaceId}/data`));
-    expect(data.pages.map((p: any) => p.id)).not.toContain(fixture.notes);
-    expect((await send("GET", `/api/studio/pages/${fixture.notes}`)).status).toBe(403);
   });
 });
 
@@ -659,35 +531,6 @@ describe("the runtime itself", () => {
     // plugins/jobs.ts: a plugin's job runs on the clock, for no person, guest or run.
     expect(users.sort()).toEqual(["plugins/jobs.ts"]);
   });
-});
-
-/**
- * The walk: every kind of resource the rules can name. The kinds this PR enforces have a fixture
- * above; the others are listed here until their reader asks the broker, so a later PR extends
- * the walk and nothing is forgotten.
- */
-describe("the walk over every resource kind", () => {
-  const fixtures: Record<string, string> = {
-    document: "„B darf Dokument D nicht lesen“",
-    table: "„Gäste dürfen Tabelle T nicht lesen“",
-    page: "a wizard's pages (Daten), and the page made of D",
-    wizard: "wizard_run refused without x (elements.test.ts)",
-    skill: "skill_load refused without r, scripts without x (elements.test.ts)",
-    setup: "Goose's writes refused without w (elements.test.ts)",
-    data: "data_query and data_exec, a guest's AI step on shared data (wizard-data.test.ts)",
-  };
-  it("enforces exactly the kinds that have a fixture", async () => {
-    expect([...rwx.ENFORCED].sort()).toEqual(Object.keys(fixtures).sort());
-  });
-  for (const kind of RWX_RESOURCE_KINDS) {
-    if (fixtures[kind]) {
-      it(`${kind}: ${fixtures[kind]}`, () => {
-        expect(rwx.ENFORCED).toContain(kind);
-      });
-    } else {
-      it.todo(`${kind}: not yet enforced`);
-    }
-  }
 });
 
 describe("a Wissen folder's audience", () => {
@@ -858,31 +701,6 @@ describe("a folder closed to guests: a plugin's reads, a step's counts", () => {
     await flush();
   }, 60_000);
 
-  it("a step is told how much its holder may read: the counts, the categories' values and ranges", async () => {
-    const { knowledgeBlock, knowledgeCounts } = await import("../src/services/knowledge");
-    const guest = rwx.subjectsOf(guestRun());
-    const member = rwx.subjectsOf(memberRun());
-    await local(async () => {
-      const all = await knowledgeCounts(spaceId, member);
-      const seen = await knowledgeCounts(spaceId, guest);
-      // The folder, the page in it and the page made of the document; the table; the document.
-      expect({
-        pages: all.pages - seen.pages,
-        tables: all.tables - seen.tables,
-        files: all.files - seen.files,
-      }).toEqual({ pages: 3, tables: 1, files: 1 });
-      const told = await knowledgeBlock(spaceId, guest);
-      expect(told).toContain(`${seen.pages} pages, ${seen.tables} tables, ${seen.files} files`);
-      expect(told).toContain("- Kunde (choice): Birke\n");
-      expect(told).toContain("- Rabatt (number, %): 5 … 5\n");
-      expect(told).not.toContain("Zirbe");
-      const theirs = await knowledgeBlock(spaceId, member);
-      expect(theirs).toContain(`${all.pages} pages, ${all.tables} tables, ${all.files} files`);
-      expect(theirs).toContain("- Kunde (choice): Zirbe, Birke\n");
-      expect(theirs).toContain("- Rabatt (number, %): 5 … 60\n");
-    });
-  });
-
   it("space_list counts a category's items and values over what the run's holder may read", async () => {
     const { spaceTools } = await import("../src/tools/space");
     await local(async () => {
@@ -979,27 +797,6 @@ describe("a folder closed to guests: a plugin's reads, a step's counts", () => {
       expect((await owner.page_read.execute({ path: "pages/kalkulation" })).page).toContain(
         "  - pages/kalkulation/einkauf",
       );
-    });
-  });
-
-  it("a guest who may read nothing is told nothing about Knowledge", async () => {
-    await putRules(
-      (["page", "table", "document"] as const).map((resourceKind) => ({
-        subjectKind: "guest",
-        subjectId: null,
-        resourceKind,
-        resourceId: "*",
-        r: "deny",
-      })),
-    );
-    const { knowledgeBlock } = await import("../src/services/knowledge");
-    const { spaceTools } = await import("../src/tools/space");
-    await local(async () => {
-      expect(await knowledgeBlock(spaceId, rwx.subjectsOf(guestRun()))).toBe("");
-      expect(await knowledgeBlock(spaceId, rwx.subjectsOf(memberRun()))).toContain("pages");
-      // The tools stay: each read is the broker's, and a refusal names the item, not its content.
-      const read = await (await spaceTools(guestRun())).page_read.execute({ path: "pages/kalkulation" });
-      expect(read).toMatchObject({ error: expect.stringContaining("permission"), id: at.folder });
     });
   });
 

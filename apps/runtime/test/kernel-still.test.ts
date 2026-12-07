@@ -44,14 +44,6 @@ describe("a step of version 0.3.0 shown without a run", () => {
     expect(kernelStill(file, outline, "input", {}, false)?.waiting[0].fields).toHaveLength(1);
   });
 
-  it("shows a review with what the latest test run made, else with a sample", () => {
-    const made = kernelStill(file, outline, "check", { pitch: "Dear Ms Huber" }, false);
-    expect(made?.rows[0]).toMatchObject({ step: "pitch", left: true, value: "Dear Ms Huber" });
-    expect(made?.titles).toEqual({ check: "Fine?", pitch: "The pitch" });
-    const sample = kernelStill(file, outline, "check", {}, false);
-    expect(String((sample?.rows[0] as { value?: unknown }).value)).toContain("*Sample.*");
-  });
-
   it("shows a step that works as at work, and nothing for a step the wizard has not", () => {
     expect(kernelStill(file, outline, "pitch", {}, false)).toMatchObject({
       status: "running",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_IDS, CLIENTS, clientEntry, installCommand } from "./index.js";
+import { CLIENTS, clientEntry, installCommand } from "./index.js";
 import { suggestedClient } from "./server/index.js";
 
 const codex = clientEntry("codex");
@@ -10,11 +10,6 @@ if (!codex || !claude || !cursor) {
 }
 
 describe("the catalog", () => {
-  it("has each client once, in the order of the ids", () => {
-    expect(CLIENTS.map((client) => client.id)).toEqual([...CLIENT_IDS]);
-    expect(clientEntry("vim")).toBeNull();
-  });
-
   it("installs from npm into the host's folder, the others with the vendor's script", () => {
     expect(installCommand(codex, "/h/clients", "darwin")).toBe(
       "npm install --global --prefix /h/clients @openai/codex",

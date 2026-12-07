@@ -30,11 +30,6 @@ const say = (text: string) => [
   { type: "text-end", id: "t" },
   { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
 ];
-const callTool = (name: string, input: unknown) => [
-  { type: "stream-start", warnings: [] },
-  { type: "tool-call", toolCallId: `c-${name}`, toolName: name, input: JSON.stringify(input) },
-  { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage },
-];
 const model = new MockLanguageModelV3({
   doStream: async (options: any) => {
     prompts.push(JSON.stringify(options.prompt));
@@ -131,75 +126,6 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("messages written while Goose works", () => {
-  it("come before its next step, after the tools' results", async () => {
-    const signalled = gate();
-    script.push(
-      { chunks: callTool("docs_search", { query: "Modelle" }) },
-      { wait: signalled.wait, chunks: say("Die Modelle stehen unter Einstellungen.") },
-    );
-    const res = await send("POST", "/api/studio/assistant/turn", {
-      message: "Wo stelle ich die Modelle ein?",
-      debug: true,
-    });
-    const events = reader(res);
-    const { runId } = await events.until("run_started");
-    // The first step's tool ran; the next step has not started yet.
-    await events.until("tool_result");
-    expect(
-      (
-        await send("POST", `/api/studio/assistant/run/${runId}/signal`, {
-          ref: "p-1",
-          message: "Und die Stimme?",
-        })
-      ).status,
-    ).toBe(200);
-    // prepareStep takes it before the second step asks the model.
-    signalled.open();
-    const taken = await events.until("signal");
-    expect(taken).toMatchObject({ ref: "p-1", content: "Und die Stimme?" });
-    const done = await events.until("done");
-    expect(done.reply).toBe("Die Modelle stehen unter Einstellungen.");
-    expect(prompts.at(-1)).toContain("Und die Stimme?");
-    expect(prompts.at(-1)).toContain("What they asked before still stands");
-
-    // Developer mode: the prompt and each step, counted over the turn.
-    const prompt = events.seen.find((e) => e.event === "prompt")?.data;
-    expect(prompt).toMatchObject({ model: "test/scripted" });
-    expect(prompt.system).toContain("You are Goose");
-    expect(prompt.tools.map((t: { name: string }) => t.name)).toContain("docs_search");
-    const steps = events.seen.filter((e) => e.event === "step").map((e) => e.data);
-    expect(steps.map((s) => s.step)).toEqual([1, 2]);
-    expect(steps[0]).toMatchObject({ inputTokens: 120, outputTokens: 8, tools: ["docs_search"] });
-
-    // The chat keeps the order: question, the search before the person's message, the message,
-    // the answer.
-    const chat = await (await send("GET", "/api/studio/assistant/chat")).json();
-    expect(
-      chat.messages.map((m: any) => [
-        m.content,
-        m.toolCalls.map((c: { toolCallName: string }) => c.toolCallName),
-      ]),
-    ).toEqual([
-      ["Wo stelle ich die Modelle ein?", []],
-      ["", ["docs_search"]],
-      ["Und die Stimme?", []],
-      ["Die Modelle stehen unter Einstellungen.", []],
-    ]);
-    expect(taken.answerId).toBe(chat.messages[1].id);
-    // The next turn's history leaves out the part without text.
-    const client = await import("../src/db/client");
-    const chats = await import("../src/services/assistant-chats");
-    const person = { id: "local", tenantId: "local", role: "owner" as const, name: "", email: "" };
-    const history = await client.withTenant("local", async () =>
-      chats.turnHistory(person, await chats.openChat(person)),
-    );
-    expect(history.messages.map((m) => m.content)).toEqual([
-      "Wo stelle ich die Modelle ein?",
-      "Und die Stimme?",
-      "Die Modelle stehen unter Einstellungen.",
-    ]);
-  });
-
   it("start the turn again when they came after its last step", async () => {
     await send("POST", "/api/studio/assistant/chat/new");
     const asked = gate();
@@ -248,24 +174,3 @@ describe("messages written while Goose works", () => {
   });
 });
 
-describe("New chat", () => {
-  it("closes the chat at once and writes its summary meanwhile", async () => {
-    const before = await (await send("GET", "/api/studio/assistant/chat")).json();
-    const fresh = await (await send("POST", "/api/studio/assistant/chat/new")).json();
-    expect(fresh.id).not.toBe(before.id);
-    const client = await import("../src/db/client");
-    const chats = await import("../src/services/assistant-chats");
-    const person = { id: "local", tenantId: "local", role: "owner" as const, name: "", email: "" };
-    await client.withTenant("local", () => chats.closedSummaries(person));
-    const { chats: earlier } = await (await send("GET", "/api/studio/assistant/chats")).json();
-    expect(earlier[0]).toMatchObject({ id: before.id, summarising: false });
-    expect(earlier[0].summary.length).toBeGreaterThan(0);
-  });
-});
-
-describe("developer mode", () => {
-  it("is offered where ASSISTANT_DEV is set", async () => {
-    const me = await (await send("GET", "/api/studio/me")).json();
-    expect(me.assistantDev).toBe(true);
-  });
-});

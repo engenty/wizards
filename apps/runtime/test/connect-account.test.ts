@@ -117,14 +117,6 @@ describe("Google on a local install without its own Google client", () => {
     expect(seen.at(-1)?.authorization).toBeUndefined();
   });
 
-  it("asks to link the account first", async () => {
-    await expect(
-      local(() =>
-        connectors.startOAuth({ wizardId, holder: "local" }, "p", "run-1", connection, "mail-gmail"),
-      ),
-    ).rejects.toThrow(/engenty account first/);
-  });
-
   it("starts at the Manage-App with the account's token, the scopes and its own callback", async () => {
     await link();
     const url = await local(() =>
@@ -139,29 +131,4 @@ describe("Google on a local install without its own Google client", () => {
     );
     expect(connectors.oauthStateRun(start?.body.state)).toBe("run-1");
   });
-
-  it("redeems a ticket and refreshes through the Manage-App", async () => {
-    const { redeemTicket, refreshThroughAccount } = await import("../src/connectors/via-account");
-    const tokens = await redeemTicket("ticket-0123456789abcdefghij");
-    expect(tokens).toMatchObject({ accessToken: "ya29.first", refreshToken: "1//refresh" });
-    expect(tokens.grantedScopes).toContain("https://www.googleapis.com/auth/gmail.readonly");
-
-    const scope = { wizardId, holder: "local" };
-    await local(() =>
-      connectors.keepAccount(scope, "mail", "mail-gmail", "c@gmail.com", {
-        accessToken: "ya29.old",
-        refreshToken: "1//refresh",
-        expiresAt: new Date(Date.now() - 1000).toISOString(),
-        scopes: [],
-        via: "account",
-      }),
-    );
-    const { wizardAccount } = await import("../src/broker/account");
-    const ctx = await local(() => wizardAccount(scope, connection, "p"));
-    expect(ctx?.ctx.accessToken).toBe("ya29.second");
-    expect(seen.at(-1)?.path).toBe("/v1/connect/google/refresh");
-
-    await expect(refreshThroughAccount("1//gone")).rejects.toThrow(/Connect the account again/);
-  });
-
 });

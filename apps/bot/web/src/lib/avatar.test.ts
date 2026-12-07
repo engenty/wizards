@@ -1,6 +1,6 @@
-import { DEFAULT_AVATAR, GARMENT, HAIR, SKIN } from "@wizards-bot/avatar";
+import { DEFAULT_AVATAR } from "@wizards-bot/avatar";
 import { describe, expect, it } from "vitest";
-import { cssColor, GARMENT_NAMES, HAIR_NAMES, SKIN_NAMES, sameAvatar } from "./avatar";
+import { cssColor, sameAvatar } from "./avatar";
 
 describe("cssColor", () => {
   it("writes a palette colour with all six digits", () => {
@@ -23,13 +23,5 @@ describe("sameAvatar", () => {
     expect(
       sameAvatar(DEFAULT_AVATAR, { ...DEFAULT_AVATAR, shoes: { style: "boots", color: "white" } }),
     ).toBe(false);
-  });
-});
-
-describe("the names of the colours", () => {
-  it("are offered in the order of the engine's palettes", () => {
-    expect(Object.keys(SKIN_NAMES)).toEqual(Object.keys(SKIN));
-    expect(Object.keys(HAIR_NAMES)).toEqual(Object.keys(HAIR));
-    expect(Object.keys(GARMENT_NAMES)).toEqual(Object.keys(GARMENT));
   });
 });

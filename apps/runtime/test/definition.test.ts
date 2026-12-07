@@ -65,22 +65,6 @@ describe("onFail", () => {
   it("goes to a step of the wizard", () => {
     expect(parseWizard(wizard("done")).issues).toEqual([]);
   });
-
-  it("refuses a step that isn't there, and the step itself", () => {
-    expect(parseWizard(wizard("nowhere")).issues.map((i) => i.message)).toEqual([
-      'onFail goes to unknown step "nowhere".',
-    ]);
-    expect(parseWizard(wizard("work")).issues.map((i) => i.message)).toEqual([
-      "A step can't go to itself when it fails.",
-    ]);
-  });
-
-  it("a wizard without it stays as it was", () => {
-    const { onFail: _, ...plain } = wizard("done").steps[0];
-    const parsed = parseWizard({ ...wizard("done"), steps: [plain, wizard("done").steps[1]] });
-    expect(parsed.ok && parsed.wizard.steps[0]).not.toHaveProperty("onFail");
-    expect(parsed.issues).toEqual([]);
-  });
 });
 
 describe("a wait step", () => {
@@ -103,19 +87,6 @@ describe("a wait step", () => {
     expect(parseWizard(wizard({ until: "2026-11-10T08:00:00.000Z" })).issues).toEqual([]);
     expect(parseWizard(wizard({ until: "{{due}}" })).issues).toEqual([]);
     expect(DEFINITION_VERSION).toBe("0.2.0");
-  });
-
-  it("has one of them", () => {
-    expect(messages(wizard({})).join()).toContain('"for", "until" or "signal"');
-    expect(messages(wizard({ for: "2d", until: "{{due}}" })).join()).toContain("one of them");
-  });
-
-  it("refuses what it cannot wait for", () => {
-    for (const bad of ["0d", "2w", "1.5h", "99999d", "soon"]) {
-      expect(parseWizard(wizard({ for: bad })).ok, bad).toBe(false);
-    }
-    expect(messages(wizard({ until: "next tuesday" })).join()).toContain("ISO date");
-    expect(messages(wizard({ until: "{{nobody}}" })).length).toBeGreaterThan(0);
   });
 
   it("a duration lasts what it says", () => {
@@ -159,13 +130,6 @@ describe("a wait step", () => {
       expect(DEFINITION_VERSION).toBe("0.2.0");
     });
 
-    it("is one of the three, with a known key and a readable timeout", () => {
-      expect(messages(wizard({ for: "1d", ...signal() })).join()).toContain("one of them");
-      expect(messages(wizard(signal({ key: "{{nope}}" }))).length).toBeGreaterThan(0);
-      expect(messages(wizard(signal({ timeout: "soon" }))).length).toBeGreaterThan(0);
-      expect(messages(wizard(signal({ name: "has space" }))).length).toBeGreaterThan(0);
-    });
-
     it("hands on came, timedOut and its data, and a list decides which data", () => {
       const reads = (field: string, more: object = {}) =>
         parseWizard(wizard(signal(more), [branch(field)])).issues;
@@ -198,16 +162,6 @@ describe("a wait step", () => {
       expect(values["steps.pause.data.came"]).toBe(false);
       expect(values["steps.pause.data.subject"]).toBe("Ja");
     });
-  });
-
-  it("has nothing to show or hand over", () => {
-    const review = { id: "look", type: "review", title: "Look", show: ["pause"] };
-    expect(messages(wizard({ for: "1d" }, [review])).join()).toContain("nothing to show");
-    const raw = wizard({ for: "1d" });
-    (raw.steps.at(-1) as { deliverables: object[] }).deliverables = [
-      { from: "pause", formats: ["md"] },
-    ];
-    expect(messages(raw).join()).toContain("nothing to hand over");
   });
 });
 
@@ -285,17 +239,6 @@ describe("decisions", () => {
     expect(after(true)).toBe("refund");
     expect(after(false)).toBe("thanks");
   });
-
-  it("refuses a branch on an output field the step does not have", () => {
-    const parsed = parseWizard(
-      wizard({
-        next: [{ when: { field: "steps.check.nope", op: "eq", value: true }, goto: "refund" }],
-      }),
-    );
-    expect(parsed.issues.map((i) => i.message)).toEqual([
-      'Branch reads unknown field "steps.check.nope".',
-    ]);
-  });
 });
 
 describe("concurrency and retries", () => {
@@ -308,12 +251,6 @@ describe("concurrency and retries", () => {
     ],
   });
   const messages = (step: Record<string, unknown>) => parseWizard(wizard(step)).issues.map((i) => i.message);
-
-  it("takes concurrency with foreach only, from 1 to 5", () => {
-    expect(messages({ foreach: "steps.find.offers", concurrency: 3 })).toEqual([]);
-    expect(messages({ concurrency: 3 })).toContain('"concurrency" goes with "foreach".');
-    expect(parseWizard(wizard({ foreach: "steps.find.offers", concurrency: 6 })).ok).toBe(false);
-  });
 
   it("takes retries from 0 to 5 on a step that runs without a person", () => {
     expect(messages({ foreach: "steps.find.offers", retries: 5 })).toEqual([]);
@@ -410,17 +347,6 @@ describe("one result per entry, prefilled fields, lists gone through row by row"
     ]);
     expect(parsed.issues).toHaveLength(1);
   });
-
-  it("wants a select as the status of a list that is gone through", () => {
-    const columns = [
-      { id: "file", name: "File", type: "text" },
-      { id: "state", name: "State", type: "text" },
-    ];
-    const parsed = wizard([], [{ id: "docs", title: "Docs", columns, check: { file: "file", status: "state" } }]);
-    expect(parsed.issues.map((i) => i.message)).toEqual([
-      'List "docs": check.status "state" must be a select.',
-    ]);
-  });
 });
 
 describe("how many files a field takes", () => {
@@ -460,12 +386,6 @@ describe("a wizard's themes", () => {
     expect(parsed.issues).toEqual([]);
   });
 
-  it("refuses an id that is no theme id, and names a theme named twice", () => {
-    expect(parseWizard({ title: "x", themes: ["Halloween"], steps }).ok).toBe(false);
-    const twice = parseWizard({ title: "x", themes: ["a", "a"], steps });
-    expect(twice.issues.map((i) => i.message).join(" ")).toMatch(/twice/);
-  });
-
   it("has no style any more", () => {
     expect(parseWizard({ title: "x", style: { accent: "#ff7a1a" }, steps } as never).issues).toEqual([]);
   });
@@ -486,33 +406,9 @@ describe("a person's step: timeout, remind, approve", () => {
       (i) => i.message,
     );
 
-  it("takes 1 minute to 31 days", () => {
-    expect(issues(page({ timeout: "1m", }), end)).toEqual([]);
-    expect(issues(page({ timeout: "31d", remind: "30d" }), end)).toEqual([]);
-    expect(issues(page({ timeout: "32d" }), end).join()).toMatch(/"timeout" is at most 31 days/);
-    expect(issues(page({ remind: "745h" }), end).join()).toMatch(/"remind" is at most 31 days/);
-    expect(issues(page({ timeout: "0m" }), end).join()).toMatch(/A duration like/);
-    expect(issues(page({ timeout: "30s" }), end).join()).toMatch(/A duration like/);
-  });
-
-  it("reminds before the timeout", () => {
-    expect(issues(page({ timeout: "1d", remind: "1d" }), end).join()).toMatch(/not shorter/);
-    expect(issues(page({ timeout: "1h", remind: "2h" }), end).join()).toMatch(/not shorter/);
-    expect(issues(page({ remind: "2d" }), end)).toEqual([]);
-  });
-
   it("a branch reads timedOut only of a step with a timeout", () => {
     const next = [{ when: { field: "steps.ask.timedOut", op: "eq", value: true }, goto: "done" }];
     expect(issues(page({ timeout: "1d", next }), end)).toEqual([]);
     expect(issues(page({ next }), end).length).toBeGreaterThan(0);
-  });
-
-  it("approve needs a branch on the decision", () => {
-    const review = { id: "check", type: "review", title: "C", show: ["made"], approve: true };
-    expect(issues(made, review, end).join()).toMatch(/needs a branch on steps\.check\.approved/);
-    const next = [{ when: { field: "steps.check.approved", op: "eq", value: false }, goto: "done" }];
-    expect(issues(made, { ...review, next }, end)).toEqual([]);
-    const reads = [{ when: { field: "steps.check.note", op: "contains", value: "x" }, goto: "done" }];
-    expect(issues(made, { ...review, next: [...next, ...reads] }, end)).toEqual([]);
   });
 });

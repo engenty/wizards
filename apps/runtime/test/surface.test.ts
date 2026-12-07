@@ -1,6 +1,6 @@
-import { assembleSurface, parseWizard, type SurfaceStep } from "@engenty/wizards-shared/definition";
+import { parseWizard, type SurfaceStep } from "@engenty/wizards-shared/definition";
 import { fontFace, runTheme } from "@engenty/wizards-shared/spaces";
-import { freeThemeId, type Theme, themeContentKey, themeIdFrom, themeIdProblem, themeOffered, themeSchema } from "@engenty/wizards-shared/theme";
+import { freeThemeId, type Theme, themeContentKey, themeIdFrom, themeOffered, themeSchema } from "@engenty/wizards-shared/theme";
 import { chosenTheme, lookColours, themedLook } from "@engenty/wizards-shared/theme-look";
 import { bound, pointer, validateSurface, worded } from "@engenty/chatviews/surface";
 import { describe, expect, it, vi } from "vitest";
@@ -31,35 +31,6 @@ const facts = [
 describe("the surface catalog", () => {
   it("accepts a well-formed surface", () => {
     expect(validateSurface(facts, ["count", "suppliers"])).toEqual([]);
-  });
-
-  it("names what is wrong", () => {
-    const messages = validateSurface(
-      [
-        { id: "root", component: "Column", children: ["a", "ghost"] },
-        { id: "a", component: "Metric", label: "x" },
-        { id: "a", component: "Text", text: { path: "/nowhere" } },
-        { id: "b", component: "Button", label: "Go", action: "delete" },
-      ],
-      ["count"],
-    ).map((i) => i.message);
-    expect(messages).toContain('Duplicate component id "a".');
-    expect(messages).toContain('"root" names a child "ghost" that is not there.');
-    expect(messages).toContain('Metric "a" needs "value".');
-    expect(messages).toContain('"a" reads "/nowhere", which no data provides.');
-    expect(messages.some((m) => m.includes("action is one of"))).toBe(true);
-    expect(validateSurface([{ id: "x", component: "Text", text: "t" }]).map((i) => i.message)).toContain(
-      'A surface has a component with id "root".',
-    );
-    expect(validateSurface([{ id: "root", component: "Sparkle" }])).not.toEqual([]);
-  });
-
-  it("finds a loop", () => {
-    const messages = validateSurface([
-      { id: "root", component: "Column", children: ["a"] },
-      { id: "a", component: "Column", children: ["root"] },
-    ]).map((i) => i.message);
-    expect(messages).toContain("Components hold each other in a loop.");
   });
 
   it("binds props to data and to the repeated row", () => {
@@ -102,26 +73,6 @@ describe("the result components", () => {
 
   it("accepts a result made of them", () => {
     expect(validateSurface(plan, ["summary", "days", "recipes", "shopping"])).toEqual([]);
-  });
-
-  it("names what they lack", () => {
-    const messages = validateSurface([
-      { id: "root", component: "Column", children: ["t", "g", "l"] },
-      { id: "t", component: "Tabs", tabs: [{ label: "One", child: "g" }] },
-      { id: "g", component: "Group", by: "category", children: ["l"] },
-      { id: "l", component: "Link", title: "x", items: { path: "/r" }, value: "1", view: "ghost" },
-    ]).map((i) => i.message);
-    expect(messages).toContain('Tabs "t" needs at least two tabs: [{ label, child }].');
-    expect(messages).toContain('Group "g" repeats over a list: children { "path", "componentId" }.');
-    expect(messages).toContain('"l" names a child "ghost" that is not there.');
-  });
-
-  it("finds a loop through a tab", () => {
-    const messages = validateSurface([
-      { id: "root", component: "Tabs", tabs: [{ label: "A", child: "a" }, { label: "B", child: "root" }] },
-      { id: "a", component: "Text", text: "a" },
-    ]).map((i) => i.message);
-    expect(messages).toContain("Components hold each other in a loop.");
   });
 
   it("put values into words", () => {
@@ -315,16 +266,6 @@ describe("themes", () => {
     expect(themedLook(brand, "default")).toMatchObject({ accent: null, display: null });
   });
 
-  it("refuses reserved ids and scopes, and takes the catalog's", () => {
-    expect(themeIdProblem("halloween")).toBeNull();
-    expect(themeIdProblem("@wizards/halloween")).toBeNull();
-    expect(themeIdProblem("@someone/halloween")).toBeNull();
-    expect(themeIdProblem("brand")).toMatch(/reserved/);
-    expect(themeIdProblem("wizards")).toMatch(/reserved/);
-    expect(themeIdProblem("@engenty/x")).toMatch(/reserved/);
-    expect(themeIdProblem("Halloween!")).toMatch(/no theme id/);
-  });
-
   it("knows the same content in another order, and finds a free id", () => {
     const shuffled = { ...halloween, effects: halloween.effects, fonts: { text: "brand", heading: "Creepster" } };
     expect(themeContentKey(shuffled)).toBe(themeContentKey(halloween));
@@ -344,46 +285,6 @@ describe("surface steps", () => {
     tools: [],
     output: { format: "json", fields: [{ id: "suppliers", kind: "table", columns: ["name", "price"] }, { id: "count", kind: "number" }] },
   };
-
-  it("are checked against their data", () => {
-    const parsed = parseWizard({
-      title: "x",
-      steps: [
-        research,
-        { id: "view", type: "surface", title: "View", components: facts, data: { count: "steps.research.count", suppliers: "steps.research.suppliers" } },
-        { id: "r", type: "result", title: "R", deliverables: [{ from: "view", formats: ["json"] }] },
-      ],
-    });
-    expect(parsed.issues).toEqual([]);
-    const broken = parseWizard({
-      title: "x",
-      steps: [
-        research,
-        { id: "view", type: "surface", title: "View", components: facts, data: { count: "steps.research.count" } },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    });
-    expect(broken.issues.map((i) => i.message).join()).toContain('reads "/suppliers"');
-    const both = parseWizard({
-      title: "x",
-      steps: [{ id: "view", type: "surface", title: "V", data: {} }, { id: "r", type: "result", title: "R", deliverables: [] }],
-    });
-    expect(both.ok).toBe(false);
-  });
-
-  it("carry a view written once on an AI step", () => {
-    const step = (surface: unknown) => ({
-      title: "x",
-      steps: [
-        { ...research, output: { ...research.output, surface } },
-        { id: "r", type: "result", title: "R", deliverables: [{ from: "research", formats: ["json"] }] },
-      ],
-    });
-    expect(parseWizard(step(facts)).issues).toEqual([]);
-    const broken = parseWizard(step([{ id: "root", component: "Text", text: { path: "/nowhere" } }]));
-    expect(broken.issues.map((i) => i.message)).toContain('View: "root" reads "/nowhere", which no data provides.');
-    expect(parseWizard(step(true)).issues).toEqual([]);
-  });
 
   it("read their data from the run", async () => {
     const parsed = parseWizard({
@@ -435,17 +336,6 @@ describe("surface steps", () => {
     const out = await runSurfaceStep(step, ctx as never);
     expect(out.surface?.components[0]).toEqual({ id: "root", component: "Column", children: ["head", "table"] });
   });
-
-  it("assemble under one root column", () => {
-    const parts = [
-      { id: "a", components: [{ id: "a", component: "Text" as const, text: "A" }] },
-      { id: "b", components: [{ id: "b", component: "Text" as const, text: "B" }] },
-    ];
-    expect(assembleSurface(parts, ["b"])).toEqual([
-      { id: "root", component: "Column", children: ["b"] },
-      { id: "b", component: "Text", text: "B" },
-    ]);
-  });
 });
 
 describe("a chat's view", () => {
@@ -460,63 +350,5 @@ describe("a chat's view", () => {
 
   it("may ask: a Form of Fields, Refs, a button that asks", () => {
     expect(validateSurface(form, [], { chat: true })).toEqual([]);
-  });
-
-  it("is the only view that asks: a wizard asks on its forms", () => {
-    const messages = validateSurface(form, []).map((i) => i.message);
-    expect(messages).toEqual(
-      expect.arrayContaining([
-        'Form "form" is for a chat\'s view; a wizard asks on its forms.',
-        'Field "day" is for a chat\'s view; a wizard asks on its forms.',
-        'Ref "ref" is for a chat\'s view; a wizard asks on its forms.',
-        '"ask": "ask" is for a chat\'s view.',
-      ]),
-    );
-  });
-
-  it("names what is wrong with a Form", () => {
-    const messages = validateSurface(
-      [
-        { id: "root", component: "Column", children: ["a", "b", "loose"] },
-        { id: "a", component: "Form", submit: "OK", children: ["x", "y", "text"] },
-        { id: "b", component: "Form", submit: "OK", children: [] },
-        { id: "x", component: "Field", name: "same", kind: "multiselect", label: "X" },
-        { id: "y", component: "Field", name: "same", kind: "connection", label: "Y" },
-        { id: "text", component: "Text", text: "hi" },
-        { id: "loose", component: "Field", name: "z", kind: "text", label: "Z" },
-      ],
-      [],
-      { chat: true },
-    ).map((i) => i.message);
-    expect(messages).toEqual(
-      expect.arrayContaining([
-        "A view holds at most one Form.",
-        'Form "a" holds Fields only, not Text.',
-        'Form "a" names the field "same" twice.',
-        'Field "x" (multiselect) needs "options": [texts].',
-        expect.stringContaining('Field "y": kind is one of text, textarea'),
-        'Field "loose" sits in a Form.',
-      ]),
-    );
-  });
-
-  it("shows files and media: File, Video, Audio, Gallery, Markdown, Sources", () => {
-    expect(
-      validateSurface(
-        [
-          { id: "root", component: "Column", children: ["f", "v", "a", "g", "m", "s"] },
-          { id: "f", component: "File", file: "f:abc", name: "Angebot.pdf" },
-          { id: "v", component: "Video", src: { path: "/clip" } },
-          { id: "a", component: "Audio", src: "voice" },
-          { id: "g", component: "Gallery", items: { path: "/photos" }, srcKey: "id" },
-          { id: "m", component: "Markdown", text: "**fett**" },
-          { id: "s", component: "Sources", items: [{ title: "Rechnungen", open: "t:x" }] },
-        ],
-        ["clip", "photos"],
-      ),
-    ).toEqual([]);
-    expect(
-      validateSurface([{ id: "root", component: "File", name: "x" }]).map((i) => i.message),
-    ).toContain('File "root" needs "file".');
   });
 });

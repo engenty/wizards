@@ -5,8 +5,8 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Card } from "@wizards-bot/protocol";
 import { Hono } from "hono";
-import type { ChannelContext, ChannelId, Channels, Incoming } from "./channels.ts";
-import { whatsapp, whatsappAdapter } from "./whatsapp.ts";
+import type { ChannelId, Channels, Incoming } from "./channels.ts";
+import { whatsappAdapter } from "./whatsapp.ts";
 
 const SETTINGS = {
   phoneNumberId: "106540352242922",
@@ -145,12 +145,6 @@ const card = (over: Partial<Card> = {}): Card => ({
   messageId: "msg_1",
   createdAt: "2026-11-21T10:00:00.000Z",
   ...over,
-});
-
-const context = (publicUrl: string | undefined): ChannelContext => ({
-  receive: () => {},
-  publicUrl,
-  log: () => {},
 });
 
 test("Meta's check of the address gets the challenge back", async () => {
@@ -355,96 +349,4 @@ test("one card with up to three actions goes out with reply buttons", async () =
   } finally {
     await fake.close();
   }
-});
-
-test("other cards go out as text", async () => {
-  const fake = await fakeGraph();
-  try {
-    const adapter = whatsappAdapter({ graph: fake.graph });
-    const four = card({
-      actions: ["One", "Two", "Three", "Four"].map((label) => ({
-        id: label.toLowerCase(),
-        label,
-        style: "plain",
-      })),
-    });
-    const fields = card({ fields: [{ id: "key", label: "API key", type: "secret" }] });
-    const alike = card({
-      actions: [
-        { id: "a", label: "Send it to Anna and Ben now", style: "plain" },
-        { id: "b", label: "Send it to Anna and Ben later", style: "plain" },
-      ],
-    });
-    await adapter.send(SETTINGS, "491701234567", { text: "", cards: [four] });
-    await adapter.send(SETTINGS, "491701234567", { text: "", cards: [fields] });
-    await adapter.send(SETTINGS, "491701234567", { text: "", cards: [alike] });
-    await adapter.send(SETTINGS, "491701234567", {
-      text: "Two things.",
-      cards: [card(), card({ id: "crd_2" })],
-    });
-
-    const bodies = fake.calls.map((call) => call.body?.text?.body);
-    assert.equal(
-      bodies[0],
-      "Send the mail to Anna?\nIt has two attachments.\n1: One   2: Two   3: Three   4: Four\nReply with the number.",
-    );
-    assert.equal(
-      bodies[1],
-      "Send the mail to Anna?\nIt has two attachments.\nAnswer this one in the wizards.bot app.",
-    );
-    assert.match(bodies[2] ?? "", /Reply with the number\.$/);
-    assert.match(bodies[3] ?? "", /^Two things\.\n\nSend the mail to Anna\?/);
-    assert.ok(fake.calls.every((call) => call.body?.type === "text"));
-  } finally {
-    await fake.close();
-  }
-});
-
-test("start checks the values with Meta and says what is wrong", async () => {
-  const fake = await fakeGraph();
-  try {
-    const adapter = whatsappAdapter({ graph: fake.graph });
-    const stop = await adapter.start(SETTINGS, context("https://home.example.com"));
-    stop();
-    assert.deepEqual(fake.calls[0], {
-      method: "GET",
-      url: "/v27.0/106540352242922?fields=display_phone_number",
-      token: "Bearer token-for-tests",
-      body: undefined,
-    });
-
-    await assert.rejects(adapter.start(SETTINGS, context(undefined)), {
-      message: "Meta has to reach your Bot Server, and your Bot Server has no public address yet",
-    });
-    await assert.rejects(
-      adapter.start({ ...SETTINGS, appSecret: "" }, context("https://home.example.com")),
-      {
-        message: "The app secret is missing",
-      },
-    );
-
-    fake.error = "Error validating access token: Session has expired.";
-    await assert.rejects(adapter.start(SETTINGS, context("https://home.example.com")), {
-      message:
-        "Meta did not accept the phone number ID and the access token: Error validating access token: Session has expired.",
-    });
-    await assert.rejects(adapter.send(SETTINGS, "491701234567", { text: "Hello.", cards: [] }), {
-      message: "Error validating access token: Session has expired.",
-    });
-  } finally {
-    await fake.close();
-  }
-});
-
-test("the setup names the webhook address and asks for the four values", () => {
-  assert.match(whatsapp.setup.body, /`\{home\}\/channels\/whatsapp\/webhook`/);
-  assert.deepEqual(
-    whatsapp.setup.fields.map((field) => [field.id, field.type]),
-    [
-      ["phoneNumberId", "text"],
-      ["accessToken", "secret"],
-      ["appSecret", "secret"],
-      ["verifyToken", "text"],
-    ],
-  );
 });

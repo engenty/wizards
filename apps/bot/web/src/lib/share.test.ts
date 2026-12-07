@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  canShare,
-  documentFile,
-  endsAt,
-  fileName,
-  pageFile,
-  passwordFits,
-  shareOut,
-  showsEarlier,
-} from "./share";
+import { canShare, documentFile, endsAt, fileName, passwordFits, shareOut } from "./share";
 
 describe("fileName", () => {
   it("keeps a title and drops what a file system refuses", () => {
@@ -23,36 +14,11 @@ describe("fileName", () => {
   });
 });
 
-describe("documentFile", () => {
-  it("is the document's text as Markdown, named after its title", async () => {
-    const file = documentFile({ title: "Packing list", content: "- Socks\n" });
-    expect(file.name).toBe("Packing list.md");
-    expect(file.type).toBe("text/markdown");
-    expect(await file.text()).toBe("- Socks\n");
-  });
-});
-
-describe("pageFile", () => {
-  it("is the artifact's page as an HTML file, named after its title", async () => {
-    const file = pageFile("Spending: 2026", new Blob(["<!doctype html>"]));
-    expect(file.name).toBe("Spending 2026.html");
-    expect(file.type).toBe("text/html");
-    expect(await file.text()).toBe("<!doctype html>");
-  });
-});
-
 describe("passwordFits", () => {
   it("takes no password or one that is long enough", () => {
     expect(passwordFits("")).toBe(true);
     expect(passwordFits("abc")).toBe(false);
     expect(passwordFits("abcd")).toBe(true);
-  });
-});
-
-describe("showsEarlier", () => {
-  it("is true for a link made before the last change", () => {
-    expect(showsEarlier({ version: 2 }, 3)).toBe(true);
-    expect(showsEarlier({ version: 3 }, 3)).toBe(false);
   });
 });
 

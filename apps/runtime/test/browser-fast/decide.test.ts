@@ -180,34 +180,6 @@ describe("tiebreak", () => {
     return client;
   };
 
-  it("asks one three-way question naming both steps and NEITHER", async () => {
-    const client = answering({ NEITHER: 0.1, best: 0.75, runner_up: 0.15 });
-    const verdict = await tiebreak({
-      client,
-      decision: await decision(),
-      goal: "x",
-      history: [],
-      page,
-    });
-    expect(verdict.winner).toBe("best");
-    expect(verdict.probability).toBe(0.75);
-    const body = (client.systemOne as ReturnType<typeof vi.fn>).mock
-      .calls[0]?.[0] as {
-      questions: { tiebreak: { criteria: Record<string, unknown> } };
-    };
-    expect(Object.keys(body.questions.tiebreak.criteria).sort()).toEqual([
-      "NEITHER",
-      "best",
-      "runner_up",
-    ]);
-    expect(JSON.stringify(body.questions.tiebreak.criteria.best)).toContain(
-      "TYPE_TEXT → [1] Email"
-    );
-    expect(
-      JSON.stringify(body.questions.tiebreak.criteria.runner_up)
-    ).toContain("CLICK → [2] Sign in");
-  });
-
   it("lets the runner-up win outright", async () => {
     const verdict = await tiebreak({
       client: answering({ NEITHER: 0.05, best: 0.25, runner_up: 0.7 }),

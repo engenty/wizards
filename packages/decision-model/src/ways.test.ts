@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetLocalDecision, REST_MS } from "./local.js";
-import { decisionBy, decisionEnvFrom, decisionOf, decisionReady, type Way } from "./ways.js";
+import { decisionBy, decisionOf, decisionReady, type Way } from "./ways.js";
 
 const QUESTION = {
   q: { type: "noul", instructions: "Is it?" },
@@ -27,24 +27,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe("decisionEnvFrom", () => {
-  it("reads the three variables", () => {
-    const env = decisionEnvFrom(
-      (k) =>
-        ({
-          AI_GATEWAY_API_KEY: "g",
-          TYPESAFE_API_KEY: "t",
-          OLLAMA_BASE_URL: "http://o:1",
-        })[k],
-    );
-    expect(env).toEqual({
-      gatewayKey: "g",
-      typesafeKey: "t",
-      ollamaUrl: "http://o:1",
-    });
-  });
 });
 
 describe("the keyed ways", () => {

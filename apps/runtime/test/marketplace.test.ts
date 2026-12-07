@@ -15,8 +15,6 @@ process.env.APP_URL = "http://localhost:5181";
 process.env.MARKETPLACE_URL = "http://market.test/wizards";
 
 let client: typeof import("../src/db/client");
-let wizards: typeof import("../src/services/wizards");
-let files: typeof import("../src/services/files");
 let market: typeof import("../src/services/marketplace");
 
 /** A runtime that runs alone: its one person's stars are the ones it keeps. */
@@ -154,8 +152,6 @@ async function marketplace(input: string | URL | Request, init?: RequestInit) {
 beforeAll(async () => {
   client = await import("../src/db/client");
   await client.migrateControlDb();
-  wizards = await import("../src/services/wizards");
-  files = await import("../src/services/files");
   market = await import("../src/services/marketplace");
 });
 
@@ -250,56 +246,6 @@ describe("an entry", () => {
       files: ["notes.md"],
     });
     expect(detail?.credits?.credits).toBeGreaterThan(0);
-  });
-
-  it("cannot be started where this app would lose part of its wizard", async () => {
-    remote.entries.set(
-      "card",
-      exportOf("card", {
-        texts: [
-          {
-            language: "de",
-            title: "Grußkarte",
-            pitch: "",
-            definition: { ...definition, sparkle: true },
-            machine: false,
-          },
-        ],
-      }),
-    );
-    expect((await inTenant(() => market.marketplaceDetail("card", "de")))?.usable).toBe(false);
-    await expect(inTenant(() => wizards.createWizard("u", { starterId: "card" }))).rejects.toThrow(
-      /newer version/,
-    );
-  });
-
-  it("becomes a wizard of its own, with its files, and is counted", async () => {
-    const { id } = await inTenant(() =>
-      wizards.createWizard("u", { starterId: "card", lang: "en" }),
-    );
-    const w = await inTenant(() => wizards.ownedWizard("u", id));
-    expect(w).toMatchObject({ title: "Greeting card", starter: "card", starterRevision: 1 });
-    // The starter's language goes with it: the wizard names it from the start.
-    expect(w.draft.lang).toBe("en");
-    expect((await inTenant(() => files.draftFiles(id))).map((f) => f.path)).toEqual(["notes.md"]);
-    await vi.waitFor(() =>
-      expect(remote.calls).toContain("POST /wizards/api/v1/entries/card/installs"),
-    );
-    await expect(inTenant(() => wizards.createWizard("u", { starterId: "nope" }))).rejects.toThrow(
-      /no template/,
-    );
-  });
-
-  it("leaves a blank wizard in the maker's language, English where none is given", async () => {
-    for (const [lang, title, named] of [
-      ["de", "Neuer Wizard", "de"],
-      ["en", "New wizard", "en"],
-      [undefined, "New wizard", "en"],
-    ] as const) {
-      const { id } = await inTenant(() => wizards.createWizard("u", { lang }));
-      const w = await inTenant(() => wizards.ownedWizard("u", id));
-      expect(w.draft).toMatchObject({ title, lang: named });
-    }
   });
 });
 

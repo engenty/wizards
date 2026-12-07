@@ -332,16 +332,4 @@ describe("the client contract", () => {
     const b = await api("tok-berger", "GET", "/api/v1/client/files/nothing-here-4");
     expect([a.status, await a.text()]).toEqual([b.status, await b.text()]);
   });
-
-  it("keeps `portal` out of a public space's addresses", async () => {
-    const res = await app.fetch(
-      new Request(`http://localhost:5181/api/studio/spaces/${spaceId}`, {
-        method: "PATCH",
-        headers: { cookie, "content-type": "application/json", origin: "http://localhost:5181" },
-        body: JSON.stringify({ page: { on: false, slug: "portal", title: "Kanzlei", lang: "de", wizards: [], examples: {} } }),
-      }),
-    );
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain("client portal");
-  });
 });

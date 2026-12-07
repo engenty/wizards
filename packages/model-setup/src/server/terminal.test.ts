@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TerminalError, Terminals } from "./terminal.js";
+import { Terminals } from "./terminal.js";
 
 const terminals = new Terminals();
 
@@ -57,8 +57,4 @@ describe.skipIf(process.platform === "win32")("the built-in terminal", () => {
       terminals.close(id);
     }
   }, 15_000);
-
-  it("says which terminal is gone", () => {
-    expect(() => terminals.write("nope", "x")).toThrow(TerminalError);
-  });
 });

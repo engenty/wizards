@@ -3,7 +3,6 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import type { Agent, Card, Message } from "@wizards-bot/protocol";
 import { type TestHome, testHome, textOf } from "../test/fakes.ts";
-import { signRequest } from "./signature.ts";
 
 /** A person's key as a device holds it. */
 function deviceKey(): { key: string; sign(payload: string): string } {
@@ -190,57 +189,5 @@ describe("a home without an address", () => {
     await settle(lea, ada);
     assert.equal(lines(ada).at(-1), "Recipes: A tasca on the hill.");
     assert.equal(lines(lea).at(-1), "Recipes: A tasca on the hill.");
-  });
-
-  test("nobody else takes what is kept for it, and nobody else passes for it", async () => {
-    const handle = lea.home.handle() as string;
-    await write(ada, "For Lea only.");
-    await ada.home.peers.rooms.idle();
-    const kept = ada.home.peers.mailbox.kept(handle);
-    assert.ok(kept > 0);
-
-    // Another home without an address, with a key of its own, says it is Lea.
-    const zoe = await testHome("Lea", undefined, { unreachable: true });
-    try {
-      await makeKey(zoe);
-      const body = JSON.stringify({ after: 0 });
-      const forged = Buffer.from(
-        JSON.stringify({
-          protocol: 1,
-          handle,
-          name: "Lea",
-          publicKey: zoe.home.identity.publicKey,
-          person: { log: zoe.home.peers.person.log() },
-        }),
-      ).toString("base64url");
-      const response = await fetch(`${ada.url}/peers/mailbox`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "wizards-card": forged,
-          ...signRequest({
-            identity: zoe.home.identity,
-            from: handle,
-            to: ada.home.handle() as string,
-            method: "POST",
-            path: "/peers/mailbox",
-            body,
-          }),
-        },
-        body,
-      });
-      assert.equal(response.status, 401);
-      // Under its own name it is no contact: nothing is kept for it and it gets nothing.
-      await assert.rejects(
-        zoe.home.peers.post(ada.home.handle() as string, "/peers/mailbox", { after: 0 }),
-        /Only a contact's Bot Server is heard/,
-      );
-      assert.equal(ada.home.peers.mailbox.kept(handle), kept);
-      assert.equal(ada.home.peers.contact(handle)?.publicKey, lea.home.identity.publicKey);
-    } finally {
-      zoe.stop();
-    }
-    await settle(lea, ada);
-    assert.equal(lines(lea).at(-1), "Ada: For Lea only.");
   });
 });

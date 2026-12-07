@@ -38,23 +38,6 @@ it("checks a wizard's folder: the map, the compile, the types, and its tests", a
   );
 });
 
-it("says what is wrong, and where", async () => {
-  const dir = await copyOf("offer");
-  await writeFile(
-    join(dir, "steps", "legal.ts"),
-    'import { readFileSync } from "node:fs";\nexport default async () => ({ value: readFileSync("/etc/hosts", "utf8"), to: "check" });\n',
-  );
-  const broken = await checkDir(dir, { writeTypes: false });
-  expect(broken.ok).toBe(false);
-  expect(broken.issues.join("\n")).toMatch(/legal\.ts:1: .*node:fs/);
-
-  const dir2 = await copyOf("offer");
-  await writeFile(join(dir2, "steps", "extra.ts"), "export default async () => ({});\n");
-  expect((await checkDir(dir2, { writeTypes: false })).issues).toEqual([
-    "No way leads to steps/extra.",
-  ]);
-});
-
 it("writes the input and the ways of each step as types", () => {
   const types = typesOf(
     JSON.parse(

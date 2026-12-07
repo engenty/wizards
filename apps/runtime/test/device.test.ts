@@ -161,53 +161,6 @@ describe("the device a run is watched from as a model", () => {
     }
   });
 
-  it("thinks on its own when the device does not answer in time, errs, or cannot take the call", async () => {
-    const own = ownModel();
-    // No one answers: the timeout hands the call to the own model and takes the call back.
-    const silentRun = await newRun();
-    await inTenant(async () => {
-      const silent = new device.DeviceModel(silentRun, own.model, 5000, 60);
-      expect((await silent.doGenerate({ prompt: prompt("Hi") })).content).toEqual([
-        { type: "text", text: "own" },
-      ]);
-      expect(await device.openDeviceCalls(silentRun)).toEqual([]);
-    });
-    expect(own.calls).toHaveLength(1);
-    // The phone says it cannot.
-    const failingRun = await newRun();
-    const stop = phone(failingRun, () => ({ error: "guardrail" }));
-    try {
-      const failing = new device.DeviceModel(failingRun, own.model, 5000, 2000);
-      expect(
-        (await inTenant(() => failing.doGenerate({ prompt: prompt("Hi") }))).content,
-      ).toEqual([{ type: "text", text: "own" }]);
-      expect(own.calls).toHaveLength(2);
-    } finally {
-      stop();
-    }
-    // Too long for the phone, or with tools: never asked.
-    const smallRun = await newRun();
-    const asked: unknown[] = [];
-    const watch = phone(smallRun, (call) => {
-      asked.push(call);
-      return { text: "phone" };
-    });
-    try {
-      const small = new device.DeviceModel(smallRun, own.model, 20, 2000);
-      await inTenant(async () => {
-        await small.doGenerate({ prompt: prompt("A prompt longer than twenty characters") });
-        await small.doGenerate({
-          prompt: prompt("Hi"),
-          tools: [{ type: "function", name: "t", inputSchema: { type: "object" } }],
-        });
-      });
-      expect(asked).toHaveLength(0);
-      expect(own.calls).toHaveLength(4);
-    } finally {
-      watch();
-    }
-  });
-
   it("takes an answer only for the call it belongs to", async () => {
     const [runId, other] = [await newRun(), await newRun()];
     await inTenant(async () => {

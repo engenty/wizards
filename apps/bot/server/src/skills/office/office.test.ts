@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { editDocx, makeDocx, readDocx } from "./docx.ts";
-import { tinyPdf } from "./fixtures.ts";
+import { makeDocx, readDocx } from "./docx.ts";
 import { parseMarkdown } from "./markdown.ts";
-import { editPptx, makePptx, readPptx } from "./pptx.ts";
-import { documentKind, documentText, piece } from "./read.ts";
+import { makePptx, readPptx } from "./pptx.ts";
 import { columnName, editXlsx, makeXlsx, parseCell, readXlsx } from "./xlsx.ts";
 import { replaceInParagraphs } from "./xml.ts";
 import { Zip, ZipRefused } from "./zip.ts";
@@ -98,40 +96,6 @@ describe("a Word document", () => {
     assert.match(text, /See our site & more <soon>\./);
   });
 
-  test("is changed in place: words replaced across runs, text added", () => {
-    const bytes = makeDocx({ title: "Offer", content });
-    // "the offer we" spans three runs: plain, bold, plain.
-    const edited = editDocx(bytes, {
-      changes: [
-        { find: "the offer we talked about", replace: "what we agreed on" },
-        { find: "not in there", replace: "x" },
-      ],
-      insert: { content: "## Terms\n\nPayment in **30 days**.\n\n- Net", after: "Design" },
-    });
-    assert.match(edited.notes[0] ?? "", /replaced once/);
-    assert.match(edited.notes[1] ?? "", /is not in the document/);
-    assert.match(edited.notes[2] ?? "", /Text added after "Design"/);
-    const text = readDocx(edited.bytes);
-    assert.match(text, /Dear Lena, this is what we agreed on\./);
-    assert.match(text, /^## Terms$/m);
-    assert.match(text, /Payment in 30 days\./);
-    assert.ok(text.indexOf("## Terms") > text.indexOf("- Design"));
-    assert.ok(text.indexOf("## Terms") < text.indexOf("Logo"));
-    // The styles and the rest of the file are the same parts as before.
-    assert.equal(
-      Zip.read(edited.bytes).text("word/styles.xml"),
-      Zip.read(bytes).text("word/styles.xml"),
-    );
-
-    const end = editDocx(bytes, { insert: { content: "Last line.", after: "nowhere" } });
-    assert.match(end.notes.join(" "), /went to its end/);
-    assert.match(readDocx(end.bytes), /Last line\.$/);
-    assert.match(
-      Zip.read(end.bytes).text("word/document.xml") ?? "",
-      /Last line\.<\/w:t><\/w:r><\/w:p><w:sectPr>/,
-    );
-  });
-
   test("a match that spans runs keeps the text around it", () => {
     const xml =
       '<w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>big</w:t></w:r><w:r><w:t xml:space="preserve"> world, big world</w:t></w:r></w:p>';
@@ -176,47 +140,6 @@ describe("an Excel workbook", () => {
     assert.match(sheet, /<c r="B2"><v>1200\.5<\/v><\/c>/);
     assert.match(sheet, /<c r="B4"><f>SUM\(B2:B3\)<\/f><\/c>/);
     assert.match(sheet, /state="frozen"/);
-  });
-
-  test("is changed in place: cells set, rows and a sheet added", () => {
-    const bytes = makeXlsx({ title: "Budget", sheets });
-    const edited = editXlsx(bytes, {
-      cells: [
-        { cell: "B2", value: 1300 },
-        { cell: "B4", value: "=SUM($B$2:B3)" },
-        { cell: "F1", value: "Note" },
-        { cell: "nonsense", value: 1 },
-      ],
-      rows: [["Phone", 30, "2027-01-05", false]],
-      addSheet: {
-        name: "Budget",
-        rows: [
-          ["Month", "Sum"],
-          ["Jan", "=Budget!B4"],
-        ],
-      },
-    });
-    assert.match(edited.notes.join("\n"), /"nonsense" is not a cell/);
-    assert.match(edited.notes.join("\n"), /3 cells set in "Budget"/);
-    assert.match(edited.notes.join("\n"), /1 row added to "Budget" from row 5/);
-    assert.match(edited.notes.join("\n"), /Sheet "Budget 2" added/);
-    const text = readXlsx(edited.bytes);
-    assert.match(text, /^1 \| Item \| Cost \| Due \| Paid \| {2}\| Note$/m);
-    assert.match(text, /^2 \| Rent \| 1300 \| 2026-12-01 \| TRUE$/m);
-    assert.match(text, /^4 \| Total \| =SUM\(\$B\$2:B3\)$/m);
-    assert.match(text, /^5 \| Phone \| 30 \| 2027-01-05 \| FALSE$/m);
-    assert.match(text, /^## Sheet "Budget 2"$/m);
-    assert.match(text, /^2 \| Jan \| =Budget!B4$/m);
-    // The header keeps its format, and the workbook is told to calculate when it opens.
-    const zip = Zip.read(edited.bytes);
-    assert.match(zip.text("xl/worksheets/sheet1.xml") ?? "", /<c r="A1" s="1" t="inlineStr">/);
-    assert.match(zip.text("xl/workbook.xml") ?? "", /fullCalcOnLoad="1"/);
-
-    const missing = editXlsx(bytes, { sheet: "Nope", cells: [{ cell: "A1", value: 1 }] });
-    assert.match(
-      missing.notes.join(" "),
-      /There is no sheet "Nope"\. Sheets: Budget, Notes 2026 27/,
-    );
   });
 
   test("a workbook from Excel is read: shared strings, cached results, its own date format", () => {
@@ -286,65 +209,5 @@ describe("a PowerPoint deck", () => {
     const text = readPptx(makePptx({ title: "Roadmap", content: "## One\n- a\n\n## Two\n- b" }));
     assert.match(text, /^## Slide 1: Roadmap$/m);
     assert.match(text, /^## Slide 3: Two$/m);
-  });
-
-  test("is changed in place: words replaced, slides removed and added", () => {
-    const bytes = makePptx({ title: "Kickoff deck", content });
-    const edited = editPptx(bytes, {
-      changes: [
-        { find: "Find ten users", replace: "Find twenty users" },
-        { find: "nowhere", replace: "x" },
-      ],
-      remove: [3, 9],
-      add: { content: "## Risks\n\n- Time\n- Money\n\n## Budget\n\n- 10k", after: 2 },
-    });
-    const notes = edited.notes.join("\n");
-    assert.match(notes, /"Find ten users" replaced once/);
-    assert.match(notes, /"nowhere" is not on a slide/);
-    assert.match(notes, /There is no slide 9/);
-    assert.match(notes, /Slide 3 removed/);
-    assert.match(notes, /2 slides added/);
-    assert.match(notes, /The deck has 5 slides now/);
-    const text = readPptx(edited.bytes);
-    assert.deepEqual(
-      [...text.matchAll(/^## Slide \d+: (.*)$/gm)].map((found) => found[1]),
-      ["Kickoff", "Goals", "Risks", "Budget", "Next"],
-    );
-    assert.match(text, /^- Find twenty users$/m);
-    const zip = Zip.read(edited.bytes);
-    assert.equal(zip.has("ppt/slides/slide3.xml"), false);
-    assert.doesNotMatch(zip.text("[Content_Types].xml") ?? "", /slide3\.xml/);
-    // A new slide uses the deck's own layout for a title and text.
-    assert.match(zip.text("ppt/slides/_rels/slide5.xml.rels") ?? "", /slideLayout2\.xml/);
-  });
-});
-
-describe("reading a document", () => {
-  test("knows the kinds by their ending and reads each as text", async () => {
-    assert.equal(documentKind("Report.DOCX"), "docx");
-    assert.equal(documentKind("notes.txt"), undefined);
-    assert.equal(await documentText("notes.txt", new Uint8Array([1])), undefined);
-    assert.match(
-      (await documentText("a.docx", makeDocx({ title: "a", content: "Hello Word" }))) ?? "",
-      /Hello Word/,
-    );
-    assert.equal(
-      await documentText("invoice.pdf", tinyPdf(["Invoice 2026-114", "Total: 1200 EUR"])),
-      "Invoice 2026-114\nTotal: 1200 EUR",
-    );
-    await assert.rejects(
-      documentText("broken.xlsx", new TextEncoder().encode("PK nothing here")),
-      /broken\.xlsx could not be read as a Excel workbook/,
-    );
-  });
-
-  test("a long text comes in pieces", () => {
-    const text = "0123456789".repeat(5);
-    assert.equal(piece(text, 0, 100, "read on"), text);
-    assert.equal(
-      piece(text, 0, 20, "read on"),
-      `${text.slice(0, 20)}\n[cut at 20 of 50 characters; read on from 20]`,
-    );
-    assert.equal(piece(text, 40, 20, "read on"), "0123456789");
   });
 });

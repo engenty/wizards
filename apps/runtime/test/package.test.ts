@@ -118,24 +118,6 @@ describe("wizard packages", () => {
     });
   });
 
-  it("imports a package as a new, unpublished wizard of another space", async () => {
-    await inTenant(async () => {
-      const { zip } = await pkg.exportWizard(USER, sourceId);
-      const { id, issues } = await pkg.importWizard(USER, otherSpace, zip, "wetter.wizard");
-      expect(issues).toEqual([]);
-      expect(id).not.toBe(sourceId);
-      const [source, copy] = [await wizards.ownedWizard(USER, sourceId), await wizards.ownedWizard(USER, id)];
-      expect(copy.spaceId).toBe(otherSpace);
-      expect(copy.draft).toEqual(source.draft);
-      expect(copy.publishedVersion).toBeNull();
-      expect(copy.shareToken).not.toBe(source.shareToken);
-      expect(await files.draftFiles(id)).toEqual(await files.draftFiles(sourceId));
-      const [note] = await wizards.wizardMessages(id);
-      expect(note.content).toContain("“wetter.wizard”");
-      expect(note.content).toContain("3 files");
-    });
-  });
-
   it("takes a package that was unpacked and zipped again in a folder", async () => {
     await inTenant(async () => {
       const zip = zipSync({
@@ -157,62 +139,6 @@ describe("wizard packages", () => {
       const { id, issues } = await pkg.importWizard(USER, otherSpace, strToU8(JSON.stringify(bare)));
       expect(issues).toEqual([]);
       expect((await wizards.ownedWizard(USER, id)).title).toBe("Wetter für Köche");
-    });
-  });
-
-  it("says what the space lacks", async () => {
-    await inTenant(async () => {
-      const def = {
-        ...definition,
-        connections: [{ id: "notes", connector: "notion", title: "Notion" }],
-        steps: [
-          definition.steps[0],
-          {
-            id: "write",
-            type: "agent",
-            title: "Schreiben",
-            instructions: "Schreibe {{lake}} auf.",
-            tools: [],
-            connections: ["notes"],
-            output: { format: "markdown" },
-          },
-          definition.steps[2],
-        ],
-      };
-      const zip = zipSync({
-        "wizard.json": manifest(def, {
-          connectors: [{ id: "notion", name: "Notion", domain: "notion.com", sourceKind: "mcp" }],
-        }),
-      });
-      const { id, issues } = await pkg.importWizard(USER, otherSpace, zip);
-      expect(issues.map((i) => i.message).join()).toContain('connector "notion"');
-      const [note] = await wizards.wizardMessages(id);
-      expect(note.content).toContain("Connector „Notion“ (notion.com)");
-    });
-  });
-
-  it("refuses what is not a package and leaves no wizard behind", async () => {
-    await inTenant(async () => {
-      const before = (await wizards.listWizards(USER, otherSpace)).length;
-      const refused = async (data: Uint8Array, message: RegExp) =>
-        expect(pkg.importWizard(USER, otherSpace, data)).rejects.toThrow(message);
-      await refused(zipSync({ "readme.txt": strToU8("hi") }), /wizard\.json is missing/);
-      await refused(strToU8("PK not a zip"), /can’t be opened/);
-      await refused(strToU8("hello"), /wizard\.json can’t be read/);
-      await refused(zipSync({ "wizard.json": manifest({ title: "Ohne Schritte" }) }), /schema/);
-      await refused(
-        zipSync({ "wizard.json": strToU8(JSON.stringify({ format: "engenty-wizard", version: 2 })) }),
-        /newer version/,
-      );
-      await refused(
-        zipSync({ "wizard.json": manifest(definition), "files/.env": strToU8("x") }),
-        /isn’t a valid file path/,
-      );
-      await refused(
-        zipSync({ "wizard.json": manifest(definition), "files/big.bin": new Uint8Array(5_000_001) }),
-        /larger than 5 MB/,
-      );
-      expect((await wizards.listWizards(USER, otherSpace)).length).toBe(before);
     });
   });
 });

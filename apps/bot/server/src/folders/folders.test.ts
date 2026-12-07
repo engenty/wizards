@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
@@ -12,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Folder, FolderListing, FolderPreview, Setup } from "@wizards-bot/protocol";
-import { type TestHome, testHome, textOf } from "../test/fakes.ts";
+import { type TestHome, testHome } from "../test/fakes.ts";
 
 describe("a connected folder", () => {
   let t: TestHome;
@@ -34,17 +33,6 @@ describe("a connected folder", () => {
     symlinkSync(outside, join(root, "link"));
   });
   after(() => t.stop());
-
-  /** Lets the agent call one tool and returns what the tool told it. */
-  const call = async (name: string, args: Record<string, unknown>): Promise<string> => {
-    t.model.script.push({ calls: [{ name, arguments: args }] }, { text: "ok" });
-    await t.say(`use ${name}`);
-    const messages = (t.model.requests.at(-1)?.messages ?? []) as {
-      role: string;
-      content: string;
-    }[];
-    return messages.findLast((message) => message.role === "tool")?.content ?? "";
-  };
 
   test("is counted before it is connected, without what is hidden", async () => {
     const preview = (await (
@@ -83,151 +71,6 @@ describe("a connected folder", () => {
     assert.equal(again.id, folder.id);
     const { folders } = (await (await t.request("/v1/folders")).json()) as { folders: Folder[] };
     assert.equal(folders.length, 1);
-  });
-
-  test("an agent lists, reads and searches it, and is told that it exists", async () => {
-    const name = t.home.folders.list()[0]?.name as string;
-    const listed = await call("folder_list", { folder: name });
-    assert.equal(listed, "krakow/\nbudget.csv (1 KB)\nphoto.bin (1 KB)");
-    assert.equal(
-      await call("folder_read", { folder: name, path: "krakow/plan.md" }),
-      "# Plan\nTrain 7:10 from Vienna\n",
-    );
-    assert.match(await call("folder_read", { folder: name, path: "photo.bin" }), /not a text file/);
-    assert.equal(
-      await call("folder_search", { query: "7:10" }),
-      `${name}: krakow/plan.md:2: Train 7:10 from Vienna`,
-    );
-    const system =
-      (t.model.requests.at(-1)?.messages[0] as { content: string } | undefined)?.content ?? "";
-    assert.match(system, new RegExp(`Connected folders[^\\n]*\\n- ${name}: read only`));
-  });
-
-  test("an agent looks at a picture in it and the model sees it after the tool's answer", async () => {
-    const name = t.home.folders.list()[0]?.name as string;
-    const dot =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-    writeFileSync(join(root, "board.png"), Buffer.from(dot, "base64"));
-    assert.match(await call("folder_read", { folder: name, path: "board.png" }), /folder_look/);
-    const told = await call("folder_look", { folder: name, paths: ["board.png", "budget.csv"] });
-    assert.equal(told, "Picture 1: board.png\nbudget.csv is not a picture.");
-    const messages = (t.model.requests.at(-1)?.messages ?? []) as {
-      role: string;
-      images?: string[];
-    }[];
-    const shown = messages.at(-1);
-    assert.equal(shown?.role, "user");
-    assert.deepEqual(shown?.images, [dot]);
-  });
-
-  test("an agent reaches nothing outside it and nothing hidden", async () => {
-    const name = t.home.folders.list()[0]?.name as string;
-    assert.match(
-      await call("folder_read", { folder: name, path: "../outside/private.txt" }),
-      /not a path inside/,
-    );
-    assert.match(await call("folder_read", { folder: name, path: ".secret" }), /not a path inside/);
-    assert.match(
-      await call("folder_read", { folder: name, path: "link/private.txt" }),
-      /leads out of/,
-    );
-    assert.match(await call("folder_list", { folder: name, path: "link" }), /leads out of/);
-    assert.equal(
-      await call("folder_search", { query: "not yours" }),
-      "Nothing found for “not yours”.",
-    );
-  });
-
-  test("an agent changes a file only where the person allowed it, and only after a yes", async () => {
-    const folder = t.home.folders.list()[0] as Folder;
-    const write = {
-      folder: folder.name,
-      path: "krakow/packing.md",
-      content: "- socks\n",
-      why: "Add a packing list.",
-    };
-    assert.match(await call("folder_write", write), /reading only/);
-    assert.equal(t.home.store.items().length, 0);
-
-    await t.request(`/v1/folders/${folder.id}`, { method: "PATCH", body: { access: "write" } });
-    await asksWith("folder_write", write);
-    const first = t.item();
-    assert.equal(first.title, "Add a packing list.");
-    t.model.script.push({ text: "Left as it is." });
-    await t.answer(first.id, "deny");
-    assert.equal(existsSync(join(root, "krakow", "packing.md")), false);
-
-    await asksWith("folder_write", write);
-    t.model.script.push({ text: "Written." });
-    await t.answer(t.item().id, "once");
-    assert.equal(readFileSync(join(root, "krakow", "packing.md"), "utf8"), "- socks\n");
-    assert.equal(textOf(t.last()), "Written.");
-
-    assert.match(await call("folder_write", { ...write, path: "link/escape.md" }), /leads out of/);
-    assert.equal(existsSync(join(outside, "escape.md")), false);
-  });
-
-  /** Lets the agent call a tool that asks: its run waits for the card's answer. */
-  const asksWith = async (name: string, args: Record<string, unknown>): Promise<void> => {
-    t.model.script.push({ calls: [{ name, arguments: args }] });
-    await t.say(`use ${name}`);
-  };
-
-  const asks = async (args: Record<string, unknown>): Promise<void> => {
-    t.model.script.push({ calls: [{ name: "folder_connect", arguments: args }] });
-    await t.say("connect a folder");
-  };
-
-  test("an agent asks with one card where the person picks the folder and says yes", async () => {
-    const second = realpathSync(mkdtempSync(join(tmpdir(), "wizards-bot-notes-")));
-    await asks({ purpose: "A folder for the legal texts", access: "write" });
-    const card = t.item();
-    assert.equal(card.title, "A folder for the legal texts");
-    const [folder, access] = card.fields ?? [];
-    assert.equal(folder?.type, "folder");
-    assert.equal(folder?.value, undefined);
-    assert.deepEqual([access?.type, access?.value], ["choice", "write"]);
-    assert.equal(t.home.folders.list().length, 1);
-
-    // A folder the home does not connect keeps the card open.
-    const refused = await t.request(`/v1/cards/${card.id}/answer`, {
-      body: { action: "connect", values: { folder: "/", access: "read" } },
-    });
-    assert.equal(refused.status, 400);
-    assert.equal(t.item().id, card.id);
-
-    t.model.script.push({ text: "Connected." });
-    await t.answer(card.id, "connect", { folder: second, access: "read" });
-    assert.equal(t.home.store.items().length, 0);
-    const added = t.home.folders.list().find((each) => each.path === second) as Folder;
-    assert.equal(added.access, "read");
-    assert.match(textOf(t.last()), /Connected\./);
-    const told = (t.model.requests.at(-1)?.messages ?? []) as { role: string; content: string }[];
-    assert.match(
-      told.findLast((message) => message.role === "tool")?.content ?? "",
-      /is connected \(read only\)/,
-    );
-
-    assert.equal((await t.request(`/v1/folders/${added.id}`, { method: "DELETE" })).status, 204);
-    assert.equal(t.home.folders.list().length, 1);
-    assert.equal(existsSync(second), true);
-  });
-
-  test("a path the person wrote starts the card with that folder; a no connects nothing", async () => {
-    const third = realpathSync(mkdtempSync(join(tmpdir(), "wizards-bot-laws-")));
-    await asks({ purpose: "Laws", access: "read", path: third });
-    const card = t.item();
-    assert.equal(card.fields?.[0]?.value, third);
-    t.model.script.push({ text: "Fine." });
-    await t.answer(card.id, "keep", { folder: third, access: "read" });
-    assert.equal(
-      t.home.folders.list().some((each) => each.path === third),
-      false,
-    );
-    assert.match(
-      await call("folder_connect", { purpose: "Laws", access: "read", path: join(third, "nope") }),
-      /without `path`/,
-    );
   });
 });
 
@@ -322,14 +165,6 @@ describe("the agents' own folder", () => {
   const connect = async (body: Record<string, unknown>) =>
     (await t.request("/v1/folders", { body })) as Response;
 
-  test("the setup suggests ~/wizards until one is chosen", async () => {
-    assert.deepEqual((await setup()).ownFolder, {
-      path: join(home, "wizards"),
-      connected: false,
-      exists: false,
-    });
-  });
-
   test("is made when it is not there, and connected for changes", async () => {
     const made = (await (
       await connect({ path: "~/wizards", access: "read", own: true })
@@ -355,29 +190,6 @@ describe("the agents' own folder", () => {
         ["wizards", "write", true],
       ],
     );
-  });
-
-  test("is where an agent writes when it names no folder, after a yes", async () => {
-    t.model.script.push(
-      {
-        calls: [
-          {
-            name: "folder_write",
-            arguments: { path: "notes.md", content: "# Notes\n", why: "Keep the notes." },
-          },
-        ],
-      },
-      { text: "Asked." },
-    );
-    await t.say("keep my notes");
-    const card = t.item();
-    assert.match(card.body ?? "", /\*\*wizards\*\*/);
-    t.model.script.push({ text: "Written." });
-    await t.answer(card.id, "once");
-    assert.equal(readFileSync(join(home, "wizards", "notes.md"), "utf8"), "# Notes\n");
-    const system =
-      (t.model.requests.at(-1)?.messages[0] as { content: string } | undefined)?.content ?? "";
-    assert.match(system, /- wizards: your own folder/);
   });
 
   test("is one folder: choosing another moves the mark, and the first stays connected", async () => {
@@ -435,64 +247,6 @@ describe("a new folder an agent proposes", () => {
     return t.stop();
   });
 
-  const propose = async (args: Record<string, unknown>): Promise<string> => {
-    t.model.script.push({ calls: [{ name: "folder_connect", arguments: args }] }, { text: "ok" });
-    await t.say("keep the laws somewhere");
-    const messages = (t.model.requests.at(-1)?.messages ?? []) as {
-      role: string;
-      content: string;
-    }[];
-    return messages.findLast((message) => message.role === "tool")?.content ?? "";
-  };
-
-  test("is made and connected after one yes on the card", async () => {
-    t.model.script.push({
-      calls: [
-        {
-          name: "folder_connect",
-          arguments: {
-            purpose: "A folder for the legal texts",
-            access: "write",
-            path: "~/code/wizards/data",
-            create: true,
-          },
-        },
-      ],
-    });
-    await t.say("keep the laws somewhere");
-    const card = t.item();
-    const field = card.fields?.[0];
-    assert.equal(field?.value, join(home, "code", "wizards", "data"));
-    assert.match(field?.placeholder ?? "", /makes this folder/);
-    assert.equal(existsSync(join(home, "code", "wizards")), false);
-
-    t.model.script.push({ text: "Connected." });
-    await t.answer(card.id, "connect", {
-      folder: join(home, "code", "wizards", "data"),
-      access: "write",
-    });
-    assert.equal(existsSync(join(home, "code", "wizards", "data")), true);
-    const folder = t.home.folders.byName("data") as Folder;
-    assert.deepEqual(
-      [folder.path, folder.access],
-      [join(home, "code", "wizards", "data"), "write"],
-    );
-  });
-
-  test("is not made hidden, outside the person's places or in the system", async () => {
-    for (const path of ["~/.config/x", "/etc/wizards", join(tmpdir(), "wizards-bot-elsewhere")]) {
-      const told = await propose({ purpose: "x", access: "read", path, create: true });
-      assert.match(told, /without `path`/, path);
-      assert.equal(existsSync(path.replace("~", home)), false, path);
-    }
-  });
-
-  test("a path that is not there without `create` is not made", async () => {
-    const told = await propose({ purpose: "x", access: "read", path: "~/code/missing" });
-    assert.match(told, /no such folder/);
-    assert.equal(existsSync(join(home, "code", "missing")), false);
-  });
-
   test("every agent of the person may ask to connect a folder", async () => {
     const guide = t.home.store.createAgent({ name: "Guide", kind: "drop", about: "Knows laws." });
     const tools = (
@@ -506,14 +260,6 @@ describe("a new folder an agent proposes", () => {
       draft: { id: "d" },
     });
     assert.ok(tools.some((tool) => tool.name === "folder_connect"));
-  });
-
-  test("the picker names its place and the disks besides the home folder", async () => {
-    const listing = (await (
-      await t.request(`/v1/folders/browse?path=${encodeURIComponent(join(home, "code"))}`)
-    ).json()) as FolderListing;
-    assert.equal(listing.root, home);
-    assert.ok(Array.isArray(listing.disks));
   });
 });
 

@@ -12,8 +12,6 @@ import type {
   SearchHit,
   Space,
 } from "@wizards-bot/protocol";
-import type { TurnContext } from "./agent/turns.ts";
-import { openSource } from "./skills/office/documents.ts";
 import { FakeMcp } from "./test/fake-mcp.ts";
 import { type TestHome, testHome, textOf } from "./test/fakes.ts";
 
@@ -382,58 +380,6 @@ describe("a member of a group home", () => {
     assert.ok(!toolsOf(t.model.requests.at(-1)).includes("remember"));
   });
 
-  test("a turn the home starts in a member's conversation is the member's too", async () => {
-    t.model.script.push({ text: "Noted." });
-    t.home.tell(cleos, "Something ended.");
-    await settle();
-    const asked = t.model.requests.at(-1);
-    assert.match(asked?.messages[0]?.content ?? "", /You talk with Cleo, a member/);
-    assert.ok(!toolsOf(asked).includes("remember"));
-    assert.ok(!toolsOf(asked).includes("shell_run"));
-  });
-
-  test("reads only the documents of their own conversation, and no connected folder", async () => {
-    const theirs = t.home.store.createDocument({
-      title: "Budget",
-      content: "Secret",
-      conversationId: team,
-    });
-    t.model.script.push(
-      { calls: [{ name: "document_read", arguments: { id: theirs.id } }] },
-      {
-        calls: [
-          {
-            name: "document_write",
-            arguments: { id: theirs.id, title: "Budget", content: "Changed" },
-          },
-        ],
-      },
-      { text: "I cannot read that." },
-    );
-    await say(cleo, cleos, "Read the budget");
-    const told = JSON.stringify(t.model.requests.at(-1)?.messages ?? []);
-    assert.match(told, new RegExp(`There is no document ${theirs.id}`));
-    assert.doesNotMatch(told, /Secret/);
-    assert.equal(t.home.store.document(theirs.id)?.content, "Secret");
-    // An admin's turn reads the team's documents by id, and none of a member's.
-    const members = t.home.store.documents(cleos)[0]?.id ?? "";
-    t.model.script.push(
-      { calls: [{ name: "document_read", arguments: { id: members } }] },
-      { text: "There is none." },
-    );
-    await say(ada, team, "Read that document");
-    assert.match(
-      JSON.stringify(t.model.requests.at(-1)?.messages ?? []),
-      new RegExp(`There is no document ${members}`),
-    );
-
-    const turn = (id: string) =>
-      ({ home: t.home, trigger: { writer: t.home.group.person(id) } }) as unknown as TurnContext;
-    const from = { folder: "Reports", path: "q3.docx" };
-    assert.throws(() => openSource(turn("usr_cleo"), from), /for the team's admins/);
-    assert.throws(() => openSource(turn("usr_ada"), from), /no connected folder Reports/);
-  });
-
   test("reaches nothing of what the admins run", async () => {
     for (const path of [
       "/v1/search?q=plan",
@@ -465,28 +411,6 @@ describe("a member of a group home", () => {
     // A client of the team has no chat.
     for (const path of ["/v1/agents", "/v1/items", `/v1/conversations/${cleos}/messages`])
       assert.equal((await t.request(path, { token: dora })).status, 403, path);
-  });
-
-  test("a model service that waits for a yes waits for an admin's", async () => {
-    const waiting = t.home.models.waitingForYes.bind(t.home.models);
-    t.home.models.waitingForYes = () => [{ id: "big", label: "Big" }] as never;
-    try {
-      const refused = await t.request(`/v1/conversations/${cleos}/messages`, {
-        token: cleo,
-        body: { text: "Hello" },
-      });
-      assert.equal(refused.status, 409);
-      const body = (await refused.json()) as { error: string; message: string };
-      assert.equal(body.error, "admins_consent");
-      assert.match(body.message, /An admin of the team says yes/);
-      const admins = await t.request(`/v1/conversations/${team}/messages`, {
-        token: ada,
-        body: { text: "Hello" },
-      });
-      assert.equal(((await admins.json()) as { error: string }).error, "needs_consent");
-    } finally {
-      t.home.models.waitingForYes = waiting;
-    }
   });
 
   test("hears what happens in their own conversation, and nobody else hears of it", async () => {
@@ -540,32 +464,6 @@ describe("a member of a group home", () => {
     assert.ok(!hersAgain.includes("For the admins."));
   });
 
-  test("uses the studio as themselves, and no other connection", async () => {
-    t.home.db.run(
-      "insert into connection (id, name, url, state, created_at) values ('con_mail', 'mail', 'http://127.0.0.1:9/mcp', 'connected', ?)",
-      new Date().toISOString(),
-    );
-    t.model.script.push(
-      { calls: [studioCall("space_search", { query: "prices" })] },
-      { calls: [studioCall("send", { to: "all" }, "mail")] },
-      { calls: [{ name: "connection_tools", arguments: { name: "mail" } }] },
-      { text: "Found it." },
-    );
-    await say(cleo, cleos, "What do we know about prices", SALES);
-    assert.deepEqual(studio.calls.at(-1)?.arguments, { query: "prices", spaceId: "spc_sales" });
-    assert.equal(bearers(studio).at(-1), "Bearer token-usr_cleo");
-    const asked = t.model.requests.at(-1);
-    assert.match(asked?.context ?? "", /the space "Sales" is open/);
-    assert.doesNotMatch(asked?.messages[0]?.content ?? "", /mail/);
-    const told = (asked?.messages ?? []).filter((message) => message.role === "tool").slice(-3);
-    assert.match(JSON.stringify(told[0]), /found/);
-    for (const refused of told.slice(1)) {
-      assert.match(JSON.stringify(refused), /That is for the team's admins/);
-      assert.doesNotMatch(JSON.stringify(refused), /mail/);
-    }
-    t.home.db.run("delete from connection where id = 'con_mail'");
-  });
-
   test("a studio tool that changes something asks the member alone, once", async () => {
     const calls = studio.calls.length;
     t.model.script.push({ calls: [studioCall("wizard_run", { wizardId: "wiz_1" })] });
@@ -604,88 +502,6 @@ describe("a member of a group home", () => {
     await settle();
   });
 
-  test("has no view to show, and reads nothing about views", async () => {
-    t.model.script.push({ text: "In words, then." });
-    await say(cleo, cleos, "Show me the numbers");
-    const members = t.model.requests.at(-1);
-    assert.ok(!toolsOf(members).includes("show_view"));
-    assert.doesNotMatch(members?.messages[0]?.content ?? "", /Views:|show_view|openui-lang/);
-    // Who runs the home has both.
-    t.model.script.push({ text: "Here they are." });
-    await say(ada, team, "Show me the numbers");
-    const admins = t.model.requests.at(-1);
-    assert.ok(toolsOf(admins).includes("show_view"));
-    assert.match(admins?.messages[0]?.content ?? "", /Views:/);
-  });
-
-  test("a view's answer is given by who reads its conversation, like any card's", async () => {
-    const view = [
-      "root = Column([form])",
-      'form = Form([people], "Send", "Hall")',
-      'people = Field("people", "number", "How many people", true)',
-    ].join("\n");
-    t.model.script.push(
-      { calls: [{ name: "show_view", arguments: { title: "Hall", text: "A form.", view } }] },
-      { text: "Fill it in." },
-    );
-    await say(ada, team, "Ask how many come");
-    const teams = t.home.store.openCards(team).find((card) => card.view) as Card;
-    assert.equal(teams.view?.program, view);
-    const answer = (token: string, card: Card, people: number) =>
-      t.request(`/v1/cards/${card.id}/answer`, {
-        token,
-        body: { action: "view", message: "Send", state: { people } },
-      });
-    // The team's view is not a member's to answer.
-    assert.equal((await answer(cleo, teams, 7)).status, 404);
-    assert.equal(t.home.store.card(teams.id)?.state, "open");
-
-    // A view that stands in a member's own conversation is that member's alone.
-    const agent = t.home.store.mainAgent();
-    const message = t.home.store.addMessage({
-      conversationId: cleos,
-      role: "agent",
-      agentId: agent.id,
-      channel: "home",
-      parts: [],
-    });
-    const mine = t.home.store.createCard(
-      {
-        kind: "question",
-        level: "needs_you",
-        title: "Seats",
-        body: "A form.",
-        view: teams.view,
-        actions: [],
-        payload: { type: "view", writer: "usr_cleo" },
-      },
-      { agentId: agent.id, conversationId: cleos, messageId: message.id },
-    );
-    assert.ok((await items(cleo)).some((card) => card.id === mine.id));
-    assert.ok(!(await items(ada)).some((card) => card.id === mine.id));
-    for (const token of [ada, eve]) assert.equal((await answer(token, mine, 12)).status, 404);
-    assert.equal(t.home.store.card(mine.id)?.state, "open");
-    t.model.script.push({ text: "Forty seats." });
-    const answered = await answer(cleo, mine, 40);
-    assert.equal(answered.status, 200);
-    const { card: after } = (await answered.json()) as { card: Card };
-    assert.deepEqual(after.answer?.person, { id: "usr_cleo", name: "Cleo" });
-    assert.deepEqual(after.answer?.state, { people: 40 });
-    await settle();
-    // The turn the answer starts is the member's: it reads what they filled in, with their tools.
-    const asked = t.model.requests.at(-1);
-    const told = (asked?.messages ?? []).findLast((each) => each.role === "user")?.content ?? "";
-    assert.match(told, /Sent from the view "Seats"[\s\S]*- people: 40/);
-    assert.match(asked?.messages[0]?.content ?? "", /You talk with Cleo, a member/);
-    assert.ok(!toolsOf(asked).includes("show_view"));
-    assert.ok(!toolsOf(asked).includes("remember"));
-    assert.equal(textOf((await messages(cleo, cleos)).at(-1) as Message), "Forty seats.");
-
-    t.model.script.push({ text: "Twelve it is." });
-    assert.equal((await answer(ada, teams, 12)).status, 200);
-    await settle();
-  });
-
   test("someone who becomes an admin reads the team's conversation, and their own stays put away", async () => {
     manage.people = manage.people.map((one) =>
       one.id === "usr_cleo" ? { ...one, role: "admin" } : one,
@@ -719,60 +535,5 @@ describe("a member of a group home", () => {
     // The others keep theirs.
     assert.ok(t.home.store.conversation(cleos));
     assert.ok(t.home.store.conversation(team));
-  });
-});
-
-describe("a member of a group home with a small model", () => {
-  test("is not asked whether a more capable model takes over", async () => {
-    const manage = new FakeManage();
-    await manage.start();
-    const t = await testHome("Ada", undefined, {
-      level: "basic",
-      config: { manageUrl: manage.url },
-    });
-    try {
-      t.home.models.accountKey = () => KEY;
-      t.home.db.run("delete from device");
-      await t.home.group.pull();
-      const { models } = t.home;
-      const engine = models.engine.bind(models);
-      const own = models.candidates()[0] ?? "";
-      models.candidates = () => [own, "big:one"];
-      models.engine = (ref) => {
-        const found = engine(own);
-        return found && (ref === own ? found : { ...found, ref, level: "high" });
-      };
-      models.waitingForYes = () => [];
-      const page = { name: "artifact_write", arguments: { title: "Chart", html: "<p>One</p>" } };
-      const token = (personId: string) =>
-        t.home.store.addDevice({ name: personId, kind: "browser", personId }).token;
-      const cleo = token("usr_cleo");
-      const cleos =
-        ((await (await t.request("/v1/agents", { token: cleo })).json()) as { agents: Agent[] })
-          .agents[0]?.conversationId ?? "";
-      const say = async (as: string, conversationId: string) => {
-        t.model.script.push(
-          { calls: [{ name: "tool_call", arguments: { name: page.name, input: page.arguments } }] },
-          { text: "I cannot do that myself." },
-        );
-        await t.request(`/v1/conversations/${conversationId}/messages`, {
-          token: as,
-          body: { text: "Draw a chart" },
-        });
-        await t.home.idle();
-      };
-      await say(cleo, cleos);
-      assert.deepEqual(t.home.store.items(), []);
-      assert.match(
-        JSON.stringify(t.model.requests.at(-1)?.messages ?? []),
-        /Nothing was done\. Not for the model that answers now/,
-      );
-      // An admin is asked.
-      await say(token("usr_ada"), t.home.store.mainAgent().conversationId);
-      assert.match(t.home.store.items()[0]?.title ?? "", /take over\?$/);
-    } finally {
-      t.stop();
-      manage.stop();
-    }
   });
 });

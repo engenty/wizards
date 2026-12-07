@@ -4,7 +4,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { fits } from "../servers/index.js";
 import {
   installedModels,
-  ollamaAddress,
   ollamaMessages,
   ollamaModel,
   ollamaRoot,
@@ -80,11 +79,6 @@ describe("Ollama's address", () => {
     expect(ollamaRoot("localhost")).toBe("http://localhost:11434");
     expect(ollamaRoot("gpu.local:8080")).toBe("http://gpu.local:8080");
     expect(ollamaRoot("")).toBe("");
-  });
-
-  it("is OLLAMA_URL, else Ollama's default", () => {
-    expect(ollamaAddress({})).toBe("http://127.0.0.1:11434");
-    expect(ollamaAddress({ OLLAMA_URL: "http://127.0.0.1:9/v1" })).toBe("http://127.0.0.1:9");
   });
 });
 

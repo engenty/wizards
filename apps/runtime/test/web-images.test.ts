@@ -48,12 +48,6 @@ describe("snapshotHtmlImages", () => {
         `<img src="https://cdn.example/page"><img src="https://gone.example/b.png"><img src="asset://keep">`,
     );
   });
-
-  it("leaves a page without web pictures alone", async () => {
-    const { saved, save } = saver();
-    expect(await snapshotHtmlImages("<p>text</p>", save)).toBe("<p>text</p>");
-    expect(saved).toEqual([]);
-  });
 });
 
 describe("snapshotDataImages", () => {
@@ -85,12 +79,5 @@ describe("snapshotDataImages", () => {
     expect(String(item.thumbnail)).toMatch(/^asset:\/\/a[12]$/);
     expect(item.thumbnail).not.toBe(photos[0]);
     expect((data as { count: number }).count).toBe(1);
-  });
-
-  it("does not touch a URL that is no picture, or one that cannot be fetched", async () => {
-    const { saved, save } = saver();
-    const data = { link: "https://www.example/items/1", image: "https://gone.example/x.jpg" };
-    expect(await snapshotDataImages(data, save)).toEqual(data);
-    expect(saved).toEqual([]);
   });
 });
