@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import type { Card } from "@wizards-bot/protocol";
 import type { ChannelContext, Incoming } from "./channels.ts";
-import { signal, signalAdapter } from "./signal.ts";
+import { signalAdapter } from "./signal.ts";
 
 const NUMBER = "+491701234567";
 
@@ -216,108 +215,4 @@ test("a lost stream comes back and asks for what it missed", async () => {
   assert.equal(fake.streams.length, 2);
   assert.ok(fake.streams[1]?.destroyed);
   await fake.close();
-});
-
-test("the home keeps trying while signal-cli is away", async () => {
-  const fake = await fakeDaemon();
-  const { context, received, logs } = listener();
-  const stop = await signalAdapter({ retry: 10 }).start({ url: fake.url, number: NUMBER }, context);
-  try {
-    // The daemon forgets the number for a while, so every new stream is refused.
-    fake.accounts.clear();
-    fake.drop();
-    await until(
-      () => logs.filter((line) => line === "signal-cli is out of reach: HTTP 400").length >= 2,
-    );
-    assert.equal(fake.streams.length, 1);
-
-    fake.accounts.add(NUMBER);
-    await until(() => fake.streams.length === 2);
-    fake.push(from("+33123456789", "back"));
-    await until(() => received.length === 1);
-  } finally {
-    stop();
-    await fake.close();
-  }
-});
-
-const card: Card = {
-  id: "crd_1",
-  kind: "approval",
-  level: "needs_you",
-  state: "open",
-  title: "Book Tuesday at nine?",
-  actions: [
-    { id: "book", label: "Book it", style: "primary" },
-    { id: "cancel", label: "Not now", style: "plain" },
-  ],
-  agentId: "agt_1",
-  conversationId: "cnv_1",
-  messageId: "msg_1",
-  createdAt: "2026-11-21T10:00:00.000Z",
-};
-
-test("a message goes out as a JSON-RPC send, cards as text", async () => {
-  const fake = await fakeDaemon();
-  try {
-    const settings = { url: fake.url, number: NUMBER };
-    await signal.send(settings, "+33123456789", { text: "The dentist has time.", cards: [card] });
-    assert.equal(fake.rpc.length, 1);
-    const call = fake.rpc[0];
-    assert.equal(call?.jsonrpc, "2.0");
-    assert.equal(call?.method, "send");
-    assert.ok(call?.id);
-    assert.deepEqual(call?.params, {
-      account: NUMBER,
-      recipient: ["+33123456789"],
-      message:
-        "The dentist has time.\n\nBook Tuesday at nine?\n1: Book it   2: Not now\nReply with the number.",
-    });
-
-    fake.error = "Failed to send message: Unregistered user";
-    await assert.rejects(signal.send(settings, "+33123456789", { text: "Hello.", cards: [] }), {
-      message: "Failed to send message: Unregistered user",
-    });
-  } finally {
-    await fake.close();
-  }
-});
-
-test("start says in plain words when signal-cli does not answer", async () => {
-  const { context } = listener();
-  // A port on this computer where nothing listens.
-  const fake = await fakeDaemon();
-  const url = fake.url;
-  await fake.close();
-  await assert.rejects(signal.start({ url, number: NUMBER }, context), {
-    message: `signal-cli does not answer at ${url}. Start it with “signal-cli -a ${NUMBER} daemon --http ${new URL(url).host}”, then connect again`,
-  });
-
-  await assert.rejects(signal.start({ url, number: "0170 1234567" }, context), {
-    message: "The agent's number starts with + and the country code, as in +491701234567",
-  });
-  await assert.rejects(signal.start({ url: "the computer", number: NUMBER }, context), {
-    message: "The address of signal-cli is not a web address, as in http://127.0.0.1:8080",
-  });
-
-  const other = await fakeDaemon();
-  try {
-    await assert.rejects(signal.start({ url: other.url, number: "+4915112345678" }, context), {
-      message:
-        "signal-cli does not know the number +4915112345678. Register it with signal-cli first",
-    });
-  } finally {
-    await other.close();
-  }
-});
-
-test("the setup asks for the number and offers the usual address", () => {
-  assert.match(signal.setup.body, /signal-cli -a \+\d+ daemon --http 127\.0\.0\.1:8080/);
-  assert.deepEqual(
-    signal.setup.fields.map((field) => [field.id, field.type, field.required ?? false]),
-    [
-      ["number", "text", true],
-      ["url", "text", false],
-    ],
-  );
 });

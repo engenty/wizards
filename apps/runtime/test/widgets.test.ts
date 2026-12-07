@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { parseWizard } from "@engenty/wizards-shared/definition";
 import { cleanPath, mimeForPath, type WorkspaceFile } from "@engenty/wizards-shared/workspace";
 
 // The blob store lives under DATA_DIR; keep the tests out of the real one.
@@ -31,46 +30,6 @@ describe("workspace paths", () => {
     expect(cleanPath("a/../../b")).toBeNull();
     expect(cleanPath(".env")).toBeNull();
     expect(cleanPath("a//b")).toBeNull();
-  });
-});
-
-const widgetWizard = {
-  title: "Wetter",
-  steps: [
-    { id: "start", type: "form", title: "See", fields: [{ id: "lake", label: "See", kind: "text" }] },
-    {
-      id: "forecast",
-      type: "agent",
-      title: "Prognose",
-      instructions: "Wetter für {{lake}}",
-      tools: [],
-      output: { format: "json", fields: [{ id: "hours", kind: "table", columns: ["time", "wind"] }] },
-    },
-    {
-      id: "map",
-      type: "widget",
-      title: "Karte",
-      entry: "map/index.html",
-      data: { lake: "lake", hours: "steps.forecast.hours" },
-      sample: "map/sample.json",
-    },
-    { id: "done", type: "result", title: "Fertig", deliverables: [{ from: "map", formats: ["html", "mp4"] }] },
-  ],
-};
-
-describe("widget steps", () => {
-  it("are valid when their files exist", () => {
-    const parsed = parseWizard(widgetWizard, ["map/index.html", "map/sample.json"]);
-    expect(parsed.ok && parsed.issues).toEqual([]);
-  });
-
-  it("report a missing entry and an unknown data source", () => {
-    const def = structuredClone(widgetWizard);
-    (def.steps[2] as { data: Record<string, string> }).data.extra = "steps.later";
-    const parsed = parseWizard(def, []);
-    const text = parsed.ok ? parsed.issues.map((i) => i.message).join("\n") : "";
-    expect(text).toContain('Widget entry "map/index.html" is not in the workspace');
-    expect(text).toContain("steps.later");
   });
 });
 

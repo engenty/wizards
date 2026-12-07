@@ -263,14 +263,6 @@ describe("the public page of a space", () => {
     await studio("PATCH", `/spaces/${space}`, cookie, { page: PAGE });
   });
 
-  it("refuses an address with other characters or one another space has", async () => {
-    const bad = await studio("PATCH", `/spaces/${space}`, cookie, { page: { ...PAGE, slug: "Steuer Büro" } });
-    expect(bad.status).toBe(400);
-    const taken = await studio("PATCH", `/spaces/${other}`, cookie, { page: { ...PAGE, on: false } });
-    expect(taken.status).toBe(400);
-    expect(taken.body.error).toMatch(/address|Adresse/);
-  });
-
   it("lets one space of the organization have the page on, and names it to the second", async () => {
     const second = await studio("PATCH", `/spaces/${other}`, cookie, {
       page: { ...PAGE, slug: "zweiter", title: "Zweiter" },

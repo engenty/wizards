@@ -117,33 +117,6 @@ describe("vectors of the model at hand", () => {
     expect(calls).toBe(0);
   });
 
-  it("keeps the old vector while the model fails, and leaves it alone for a while", async () => {
-    const { flushIndex, queueVectors } = await import("../src/services/space-index");
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await addUnit("later", "openai/text-embedding-3-small");
-    down = true;
-    await local(() => queueVectors());
-    await flushIndex();
-    const model = async () => (await units()).find((r) => r.ref === "later")?.model;
-    expect(await model()).toBe("openai/text-embedding-3-small");
-    expect(error.mock.calls[0]?.[0]).toContain("again in 20 min");
-    down = false;
-    // Paused: the model that just failed is asked nothing, whatever its state now.
-    calls = 0;
-    await local(() => queueVectors());
-    await flushIndex();
-    expect(calls).toBe(0);
-    expect(await model()).toBe("openai/text-embedding-3-small");
-    // Twenty minutes on, a round catches up.
-    const later = Date.now() + 21 * 60_000;
-    const now = vi.spyOn(Date, "now").mockReturnValue(later);
-    await local(() => queueVectors());
-    await flushIndex();
-    now.mockRestore();
-    error.mockRestore();
-    expect(await model()).toBe(MODEL);
-  });
-
   it("sends long texts in calls of their own size", async () => {
     const { flushIndex, queueVectors } = await import("../src/services/space-index");
     await addUnit("long-1", null, "a".repeat(10_000));

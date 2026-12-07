@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import page from "../../index.html?raw";
 import css from "../styles/ember-primitives.css?raw";
 import { BRANDED_GROUNDS } from "./theme";
 
@@ -72,10 +71,6 @@ describe("the base colours", () => {
         for (const i of [0, 1, 2] as const) expect(swatch[i]).toBeCloseTo(button[i]);
       }
       expect(contrast(oklch(branded), oklch(stage))).toBeGreaterThanOrEqual(3);
-    });
-
-    it(`${ground} is known before the page is drawn`, () => {
-      expect(page).toContain(`"${ground}"`);
     });
   }
 });

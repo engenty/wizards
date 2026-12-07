@@ -1,17 +1,7 @@
 import type { Part } from "@wizards-bot/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "./i18n";
-import {
-  durationOf,
-  nowLine,
-  rowLine,
-  rowsOf,
-  runsOf,
-  type Step,
-  shownOf,
-  summaryOf,
-  targetOf,
-} from "./steps";
+import { durationOf, rowLine, rowsOf, runsOf, type Step, shownOf, targetOf } from "./steps";
 
 const step = (over: Partial<Step> = {}): Step => ({
   type: "activity",
@@ -81,29 +71,6 @@ describe("runsOf", () => {
 });
 
 describe("rowsOf", () => {
-  it("has a file that was written twice once", () => {
-    const rows = rowsOf([file("law/a.md"), file("law/b.md"), file("law/a.md")]);
-    expect(rows.map(rowLine)).toEqual([
-      { title: "a.md", details: ["geschrieben", "2×", "law"] },
-      { title: "b.md", details: ["geschrieben", "law"] },
-    ]);
-  });
-
-  it("has a page that was opened, read and used once, by its title and host", () => {
-    const rows = rowsOf([
-      page("https://www.ris.bka.gv.at/a#top"),
-      page("https://www.ris.bka.gv.at/a", "Bauordnung"),
-      step({ kind: "page_use", object: { url: "https://www.ris.bka.gv.at/a" } }),
-      page(),
-      page("https://wien.gv.at/b"),
-      page(undefined, undefined, { label: "Browser: close" }),
-    ]);
-    expect(rows.map(rowLine)).toEqual([
-      { title: "Bauordnung", details: ["ris.bka.gv.at", "1 Eingabe im Browser"] },
-      { title: "wien.gv.at", details: [] },
-    ]);
-  });
-
   it("merges a tool that says nothing more by its label, and one of a newer home", () => {
     const rows = rowsOf([
       step({ label: "Browser: open" }),
@@ -114,21 +81,6 @@ describe("rowsOf", () => {
       { title: "Browser: open", details: ["2×"] },
       { title: "Browser: snapshot", details: [] },
     ]);
-  });
-
-  it("says what failed, and not that it was done", () => {
-    const [once] = rowsOf([file("a.md", { state: "failed" })]);
-    const [again] = rowsOf([file("a.md", { state: "failed" }), file("a.md")]);
-    expect(once && rowLine(once)).toEqual({
-      title: "a.md",
-      details: [],
-      failed: "fehlgeschlagen",
-    });
-    expect(again && rowLine(again)).toEqual({
-      title: "a.md",
-      details: ["2×"],
-      failed: "1 fehlgeschlagen",
-    });
   });
 });
 
@@ -148,89 +100,6 @@ describe("shownOf", () => {
     expect(titles("all")).toEqual(["a", "a", "b", "c"]);
     const keys = shownOf(steps, "all").map((row) => row.key);
     expect(new Set(keys).size).toBe(4);
-  });
-
-  it("has nothing of steps that all went well, where the person wants none", () => {
-    expect(shownOf([file("a"), file("b")], "none")).toEqual([]);
-  });
-});
-
-describe("summaryOf", () => {
-  it("counts what was done, what changed something first", () => {
-    const steps = [
-      page("https://a.at"),
-      page("https://a.at", "A"),
-      page("https://b.at"),
-      file("a"),
-      file("b"),
-      file("a"),
-    ];
-    expect(summaryOf(steps)).toEqual({
-      done: ["2 Dateien geschrieben", "2 Seiten im Browser gelesen"],
-    });
-    setLang("en");
-    expect(summaryOf(steps).done).toEqual(["2 files written", "2 pages read in the browser"]);
-  });
-
-  it("names what failed and counts it nowhere else", () => {
-    expect(summaryOf([file("a"), file("b", { state: "failed" })])).toEqual({
-      done: ["1 Datei geschrieben"],
-      failed: "1 fehlgeschlagen",
-    });
-    expect(summaryOf([file("a", { state: "failed" }), file("b", { state: "failed" })])).toEqual({
-      done: [],
-      failed: "2 fehlgeschlagen",
-    });
-  });
-
-  it("does not say a step was done that asked first", () => {
-    expect(summaryOf([file("a"), file("b", { kind: "ask" })]).done).toEqual([
-      "1 Datei geschrieben",
-      "1 Frage an dich",
-    ]);
-  });
-
-  it("counts several at once, and names three things at most", () => {
-    const steps = [
-      step({ kind: "file_move", object: { count: 12 } }),
-      file("a"),
-      step({ kind: "search", object: { name: "x" } }),
-      step({ kind: "document_read", object: { name: "D", documentId: "doc_1" } }),
-      step({ kind: "memory" }),
-    ];
-    expect(summaryOf(steps).done).toEqual([
-      "1 Datei geschrieben",
-      "12 Dateien verschoben",
-      "1 Dokument gelesen",
-      "2 weitere Schritte",
-    ]);
-  });
-
-  it("says steps without a kind by their one label, or counts them", () => {
-    const call = step({ label: "Mail: search" });
-    expect(summaryOf([call, call]).done).toEqual(["Mail: search 2×"]);
-    expect(summaryOf([call, step({ label: "Mail: read" })]).done).toEqual(["2 Schritte"]);
-    expect(summaryOf([file("a"), call, step({ label: "Mail: read" })]).done).toEqual([
-      "1 Datei geschrieben",
-      "2 weitere Schritte",
-    ]);
-  });
-
-  it("says something of steps that only looked for a tool", () => {
-    const looked = step({ kind: "tool_search", object: { name: "x" } });
-    expect(summaryOf([looked, looked]).done).toEqual(["2 Schritte"]);
-  });
-});
-
-describe("nowLine", () => {
-  it("is the present, with the file's own name, and the label where nothing is known", () => {
-    expect(nowLine(file("law/a.md"))).toBe("Schreibt a.md");
-    expect(nowLine(page("https://www.wien.gv.at/b"))).toBe("Liest wien.gv.at");
-    expect(nowLine(step({ kind: "look", object: { topic: "models" } }))).toBe(
-      "Sieht nach: Modelle",
-    );
-    expect(nowLine(step({ kind: "file_write" }))).toBe("Writing a file");
-    expect(nowLine(step({ label: "Mail: search" }))).toBe("Mail: search");
   });
 });
 

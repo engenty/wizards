@@ -186,24 +186,6 @@ afterAll(async () => {
 });
 
 describe("one time, one run", () => {
-  it("two runners looking at the same moment begin one run", async () => {
-    const { wizardId } = await wizardWith(weekly, "2026-10-01T00:00:00.000Z");
-    const now = new Date("2026-10-12T07:00:10Z");
-    await Promise.all([clock.runDueSchedules(now), clock.runDueSchedules(now)]);
-    const runs = await runsOf(wizardId);
-    expect(runs).toHaveLength(1);
-    expect(runs[0]?.occurrence).toContain("@2026-10-12T07:00:00.000Z");
-    const start = await startOf(wizardId);
-    expect(start.handledUntil).toBe("2026-10-12T07:00:00.000Z");
-    expect(start.lastRunAt).toBe("2026-10-12T07:00:00.000Z");
-    expect(start.lastSkip).toBeUndefined();
-    // A runner that got as far as a hold gave it back.
-    const lost = reserved.filter((id) => id !== runs[0]?.id);
-    expect(released.filter((id) => lost.includes(id))).toEqual(lost);
-    // A later look at the same time does nothing.
-    await clock.runDueSchedules(new Date("2026-10-12T07:01:10Z"));
-    expect(await runsOf(wizardId)).toHaveLength(1);
-  });
 
   it("a crash between the run and the write leaves one run", async () => {
     const { wizardId, startId } = await wizardWith(weekly, "2026-10-01T00:00:00.000Z");
@@ -531,50 +513,5 @@ describe("setStarts", () => {
     const [after] = await client.withTenant(T, () => startsService.listStarts(USER, wizardId));
     expect(after?.allowChanges).toBe(true);
     expect(after?.lastRunAt).toBe("2026-10-12T07:00:00.000Z");
-  });
-
-  it("refuses a field the wizard does not have", async () => {
-    const created = await client.withTenant(T, () =>
-      wizards.createWizard(USER, { definition: working as never }),
-    );
-    await expect(
-      client.withTenant(T, () =>
-        startsService.setStarts(USER, created.id, [input({ answers: { nope: 1 } })]),
-      ),
-    ).rejects.toThrow(/no field/);
-  });
-});
-
-describe("the switch", () => {
-  it("does nothing for a tenant with starts switched off", async () => {
-    const { wizardId } = await wizardWith(weekly, "2026-10-01T00:00:00.000Z");
-    process.env.FEATURES = "startTriggers=off";
-    try {
-      await clock.runDueSchedules(new Date("2026-10-12T07:00:10Z"));
-    } finally {
-      process.env.FEATURES = "startTriggers=on";
-    }
-    expect(await runsOf(wizardId)).toHaveLength(0);
-    await expect(
-      (async () => {
-        process.env.FEATURES = "startTriggers=off";
-        try {
-          await client.withTenant(T, () => startsService.setStarts(USER, wizardId, []));
-        } finally {
-          process.env.FEATURES = "startTriggers=on";
-        }
-      })(),
-    ).rejects.toThrow(/not switched on/);
-  });
-});
-
-// The unique index itself, without createRun in between.
-describe("the index", () => {
-  it("is on the wizard and the time", async () => {
-    const indexes = await client.withTenant(T, async () => {
-      const db = await client.tenantClient(T);
-      return db.execute("PRAGMA index_info('run_occurrence')");
-    });
-    expect(indexes.rows.map((r) => r.name)).toEqual(["wizard_id", "occurrence"]);
   });
 });

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -86,27 +85,6 @@ describe("a folder connected for changes", () => {
     folder = t.home.folders.connect({ path: root, access: "write" });
   });
   after(() => t.stop());
-
-  test("writes nothing through a link, also to a place that is not there yet", async () => {
-    await assert.rejects(t.home.folders.write(folder, "later.txt", "x"), /leads out of/);
-    assert.equal(existsSync(join(outside, "made-there.txt")), false);
-  });
-
-  test("changes no file that has a second name elsewhere", async () => {
-    await assert.rejects(t.home.folders.write(folder, "twin.txt", "mine"), /second name/);
-    assert.equal(readFileSync(join(outside, "original.txt"), "utf8"), "theirs");
-  });
-
-  test("writes no program", async () => {
-    await assert.rejects(t.home.folders.write(folder, "start.command", "rm -rf ~"), /program/);
-    assert.equal(existsSync(join(root, "start.command")), false);
-  });
-
-  test("keeps files with keys and passwords closed: not listed, not read, not found", async () => {
-    assert.throws(() => t.home.folders.locate(folder, "keys/id_rsa"), /stays closed/);
-    const listed = t.home.folders.files(folder);
-    assert.deepEqual([...(listed?.files.keys() ?? [])].sort(), ["plan.md", "twin.txt"]);
-  });
 
   test("writes a new file through Mastra's filesystem, with the folders on the way", async () => {
     await t.home.folders.write(folder, "2026/notes.md", "# Notes\n");

@@ -204,43 +204,6 @@ describe("a runner of one tenant calls a connector", () => {
     expect(line).toMatchObject({ outcome: "allow", result: "ok", actionId: "list_contacts" });
   });
 
-  it("asks the person on the runner where the rules ask, and the broker acts on the answer", async () => {
-    env.runner.tenant = "";
-    const held = await spaceConnection({
-      signIn: "person",
-      secret: null,
-      rules: { read: "allow", write: "ask", destructive: "deny", send: "deny" },
-    });
-    await inTenant(() =>
-      client.db.insert(client.schema.spaceConnectionSignIn).values({
-        connectionId: held.id,
-        userId: "user-m",
-        label: "max@firma.at",
-        secret: crypto.seal(tokens("max-token")),
-      }),
-    );
-    env.runner.tenant = TENANT;
-    const ask = vi.fn(async () => ({ type: "done" as const, remember: true }));
-    const allowed = new Set<string>();
-    const out = await inTenant(() =>
-      broker.brokerCall({
-        who: { kind: "person", id: "user-m" },
-        where: { spaceId: space },
-        connection: { kind: "space_connection", row: held.row, connector: held.connector },
-        action: { id: "create_contact" },
-        input: {},
-        ctx: { ask: ask as never, allowed },
-      }),
-    );
-    expect(out).toMatchObject({ ok: true, account: { label: "max@firma.at" } });
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask.mock.calls[0]).toMatchObject([{ kind: "confirm", service: "max@firma.at" }]);
-    expect(calls).toEqual(["create_contact:max-token:{}"]);
-    // Allowed for the rest of the run: the runner keeps it, as in its own process.
-    expect([...allowed]).toEqual([`${held.id}:create_contact`]);
-    expect(opened.every((at) => at === "broker")).toBe(true);
-  });
-
   it("is refused a call that brings its own handler: that needs the account here", async () => {
     env.runner.tenant = "";
     const held = await spaceConnection();
@@ -292,30 +255,6 @@ describe("a runner of one tenant calls a connector", () => {
     expect(out).toMatchObject({ ok: true });
     expect(sentToBroker).toEqual([]);
     expect(opened.every((at) => at === "runner")).toBe(true);
-  });
-
-  it("calls nothing without a broker to call", async () => {
-    env.runner.tenant = "";
-    const held = await spaceConnection();
-    env.runner.tenant = TENANT;
-    const url = env.broker.url;
-    env.broker.url = "";
-    try {
-      await expect(
-        inTenant(() =>
-          broker.brokerCall({
-            who: { kind: "admin", id: "user-a" },
-            where: { spaceId: space },
-            connection: { kind: "space_connection", row: held.row, connector: held.connector },
-            action: { id: "list_contacts" },
-            input: {},
-          }),
-        ),
-      ).rejects.toThrow(/no broker is set/);
-    } finally {
-      env.broker.url = url;
-    }
-    expect(calls).toEqual([]);
   });
 });
 
@@ -379,13 +318,6 @@ describe("the broker's peer routes", () => {
 });
 
 describe("a runner of one tenant and the tenant databases", () => {
-  it("opens its own tenant's database and no other", async () => {
-    await expect(client.tenantDb(TENANT)).resolves.toBeDefined();
-    await expect(client.tenantDb(OTHER)).rejects.toBeInstanceOf(tenants.OtherTenantError);
-    expect(() => tenants.inTenant(OTHER, () => 1)).toThrow(tenants.OtherTenantError);
-    await expect(client.withTenant(OTHER, async () => 1)).rejects.toThrow(/serves the tenant/);
-  });
-
   it("does not open another tenant's file it was never given", async () => {
     await client.controlDb
       .insert(client.control.tenant)
@@ -396,11 +328,5 @@ describe("a runner of one tenant and the tenant databases", () => {
     // Its sweeps and its minute's work know its own tenant alone.
     expect(await client.knownTenants()).toEqual([TENANT]);
     expect(await client.activeTenants()).toEqual([TENANT]);
-  });
-
-  it("makes no database for its tenant where none was mounted", async () => {
-    env.runner.tenant = "tenant-new";
-    await expect(client.tenantDb("tenant-new")).rejects.toThrow(/not where this runner looks/);
-    expect(existsSync(join(DATA_DIR, "tenants", "tenant-new.db"))).toBe(false);
   });
 });

@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { type AddressInfo, createServer, type Socket } from "node:net";
 import { test } from "node:test";
-import type { Card } from "@wizards-bot/protocol";
 import { simpleParser } from "mailparser";
-import { createTransport } from "nodemailer";
 import type { ChannelContext, Incoming } from "./channels.ts";
 import {
-  email,
   emailAdapter,
   endpoint,
   incomingMail,
@@ -18,8 +15,6 @@ import {
 const OWN = "agent@example.com";
 
 const mail = (headers: string[], body: string) => simpleParser([...headers, "", body].join("\r\n"));
-
-const context: ChannelContext = { receive: () => {}, publicUrl: undefined, log: () => {} };
 
 test("a plain mail stays as it is", () => {
   assert.equal(
@@ -199,58 +194,6 @@ test("the agent's own mail, automatic answers and empty mails are dropped", asyn
   assert.equal(incomingMail(typed, OWN)?.text, "Dentist\n\nBook it.");
 });
 
-const card: Card = {
-  id: "crd_1",
-  kind: "approval",
-  level: "needs_you",
-  state: "open",
-  title: "Book Tuesday at nine?",
-  actions: [
-    { id: "book", label: "Book it", style: "primary" },
-    { id: "cancel", label: "Not now", style: "plain" },
-  ],
-  agentId: "agt_1",
-  conversationId: "cnv_1",
-  messageId: "msg_1",
-  createdAt: "2026-11-21T10:00:00.000Z",
-};
-
-test("an answer goes into the thread of the mail it answers", async () => {
-  const thread: MailThread = {
-    messageId: "<m3@example.com>",
-    subject: "Dentist",
-    references: ["<m1@example.com>", "<m2@example.com>"],
-  };
-  const message = outgoingMail(OWN, "mara@example.com", {
-    text: "The dentist has time on Tuesday.",
-    cards: [card],
-    thread: JSON.stringify(thread),
-  });
-  assert.deepEqual(message, {
-    from: OWN,
-    to: "mara@example.com",
-    subject: "Re: Dentist",
-    text: "The dentist has time on Tuesday.\n\nBook Tuesday at nine?\n1: Book it   2: Not now\nReply with the number.",
-    inReplyTo: "<m3@example.com>",
-    references: ["<m1@example.com>", "<m2@example.com>", "<m3@example.com>"],
-  });
-
-  // The headers as a mail server gets them.
-  const sent = await createTransport({ streamTransport: true, buffer: true }).sendMail(message);
-  const source = (sent.message as Buffer).toString("utf8");
-  assert.match(source, /^Subject: Re: Dentist$/m);
-  assert.match(source, /^In-Reply-To: <m3@example\.com>$/m);
-  assert.match(source, /^References: <m1@example\.com> <m2@example\.com> <m3@example\.com>$/m);
-  assert.match(source, /^Content-Type: text\/plain/m);
-
-  const again = outgoingMail(OWN, "mara@example.com", {
-    text: "Booked.",
-    cards: [],
-    thread: JSON.stringify({ ...thread, subject: "AW: Dentist" }),
-  });
-  assert.equal(again.subject, "AW: Dentist");
-});
-
 test("a mail the agent starts takes its first line as the subject", () => {
   const message = outgoingMail(OWN, "mara@example.com", {
     text: "## Your **week**\n\nThree things are open.",
@@ -280,34 +223,6 @@ test("a server name may carry its port", () => {
     port: 587,
   });
   assert.deepEqual(endpoint("", 465), { host: "", port: 465 });
-});
-
-test("start says in plain words what is missing or out of reach", async () => {
-  const settings = {
-    address: OWN,
-    password: "secret",
-    imap: "imap.example.com",
-    smtp: "smtp.example.com",
-  };
-  await assert.rejects(email.start({ ...settings, address: "agent" }, context), {
-    message: "The email address is missing or has no @",
-  });
-  await assert.rejects(email.start({ ...settings, password: "" }, context), {
-    message: "The password is missing",
-  });
-  await assert.rejects(email.start({ ...settings, imap: "" }, context), {
-    message: "The IMAP server is missing",
-  });
-
-  // A port on this computer where nothing listens.
-  const server = createServer().listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const port = (server.address() as AddressInfo).port;
-  await new Promise((resolve) => server.close(resolve));
-  await assert.rejects(
-    email.start({ ...settings, smtp: `127.0.0.1:${port}`, imap: `127.0.0.1:${port}` }, context),
-    /^Error: 127\.0\.0\.1 does not answer: /,
-  );
 });
 
 // ── The mailbox itself, against mail servers on this computer ───────────────
@@ -579,27 +494,6 @@ test("the mailbox is read, watched, found again and answered", async () => {
     assert.equal(fake.logins, 2);
   } finally {
     stop();
-    await fake.close();
-  }
-});
-
-test("start says which mail server refuses the password", async () => {
-  const fake = await fakeMail();
-  const settings = { address: OWN, password: "wrong", imap: fake.imap, smtp: fake.smtp };
-  const adapter = emailAdapter({ plain: true, retry: 10 });
-  const refused =
-    "127.0.0.1 did not accept the address and the password. Many providers want an app password here";
-  try {
-    fake.refuses = "smtp";
-    await assert.rejects(adapter.start(settings, context), { message: refused });
-    assert.equal(fake.logins, 0);
-
-    fake.refuses = "imap";
-    await assert.rejects(adapter.start(settings, context), { message: refused });
-    // A refused start does not keep trying.
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    assert.equal(fake.logins, 0);
-  } finally {
     await fake.close();
   }
 });

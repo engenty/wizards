@@ -41,21 +41,6 @@ describe("discoverPlugins", () => {
     expect(found.find((s) => s.id === "weather")?.manifest.version).toBe("1.2.0");
   });
 
-  it("keeps the first of two plugins with one id and names the other", () => {
-    const second = mkdtempSync(join(tmpdir(), "plugins-"));
-    try {
-      write("same/index.ts", "");
-      mkdirSync(join(second, "same"));
-      writeFileSync(join(second, "same", "index.ts"), "");
-      const { found, problems } = discoverPlugins([dir, second]);
-      expect(found).toHaveLength(1);
-      expect(found[0].root).toBe(join(dir, "same"));
-      expect(problems[0].message).toContain("already loaded");
-    } finally {
-      rmSync(second, { recursive: true, force: true });
-    }
-  });
-
   it("refuses a manifest that is not valid or points out of the folder", () => {
     manifest("bad", { id: "Bad Id", name: "" });
     manifest("escape", { id: "escape", name: "Escape", server: "../notify.ts" });

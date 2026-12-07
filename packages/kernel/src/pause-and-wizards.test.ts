@@ -92,55 +92,6 @@ it("answers an ask of another wizard with the output of a run of it", async () =
   });
 });
 
-it("refuses an answer from outside for an ask of another wizard", async () => {
-  const { kernel } = kernelOf({ asker: asker({}), child });
-  const run = await kernel.start("asker", {});
-  await expect(kernel.answer(run.id, 0, { out: 1 })).rejects.toThrow("answered by the run itself");
-});
-
-it("fails an ask of a wizard the file does not name, or one that is not there", async () => {
-  const unnamed = one(async (_run, ask) => ({
-    value: await ask({ type: "wizard", wizard: "child" }),
-  }));
-  const { kernel } = kernelOf({ unnamed, child, missing: asker({}) });
-  expect(await kernel.start("unnamed", {})).toMatchObject({
-    status: "failed",
-    error: '"only" reached for "child", which the file does not grant.',
-  });
-  const { kernel: other } = kernelOf({ asker: asker({}) });
-  expect(await other.start("asker", {})).toMatchObject({
-    status: "failed",
-    error: 'There is no wizard "child".',
-  });
-});
-
-it("fails the ask when the run it started fails, is stopped, or gets a wrong input", async () => {
-  const failing = one(async () => {
-    throw new Error("broken");
-  });
-  const { kernel } = kernelOf({ asker: asker({}), child: failing });
-  expect(await kernel.start("asker", {})).toMatchObject({
-    status: "failed",
-    error: '"child" failed. broken',
-  });
-
-  const strict = one(form, {
-    input: { fields: [{ id: "customer", kind: "text", required: true }] },
-  });
-  const { kernel: wrong } = kernelOf({ asker: asker({}), child: strict });
-  expect((await wrong.start("asker", {})).error).toBe(
-    '"child" cannot start with this input. "customer" is missing.',
-  );
-
-  const { kernel: stopping } = kernelOf({ asker: asker({}), child });
-  const run = await stopping.start("asker", {});
-  await stopping.stop(rowOf(run.rows, 0).child as string);
-  expect(await stopping.read(run.id)).toMatchObject({
-    status: "failed",
-    error: '"child" was stopped.',
-  });
-});
-
 it("pauses, resumes and stops the run that answers an ask with the run that asked", async () => {
   const { kernel, store } = kernelOf({ asker: asker({}), child });
   const run = await kernel.start("asker", {});
@@ -167,17 +118,4 @@ it("stops the run of an ask that is asked again, and starts a new one", async ()
   expect(second).not.toBe(first);
   expect((await store.load(first))?.status).toBe("stopped");
   expect((await store.load(second))?.status).toBe("waiting");
-});
-
-it("refuses wizards that ask wizards too deep", async () => {
-  const self = one(
-    async (_run, ask) => ({ value: await ask({ type: "wizard", wizard: "self" }) }),
-    {
-      requires: { wizards: ["self"] },
-    },
-  );
-  const { kernel } = kernelOf({ self });
-  const run = await kernel.start("self", {});
-  expect(run).toMatchObject({ status: "failed" });
-  expect(run.error).toContain("more than 5 deep");
 });

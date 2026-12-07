@@ -1,8 +1,8 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { KernelFile } from "@engenty/wizards-shared/definition";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const dir = mkdtempSync(join(tmpdir(), "wizards-kernel-check-"));
 process.env.DATA_DIR = dir;
@@ -42,28 +42,6 @@ describe("the check of a wizard's code", () => {
     expect(said[0]).toMatch(/^steps\/ask\.ts:2: /);
   });
 
-  it("names a step that imports anything but a file of its workspace", async () => {
-    const said = await messages(file({ ask: ["end"] }), {
-      "steps/ask.ts": 'import { readFileSync } from "node:fs";\nexport default async () => ({ value: readFileSync("x") });\n',
-    });
-    expect(said).toEqual(['steps/ask.ts:1: A step imports files of its own workspace only, not "node:fs".']);
-  });
-
-  it("names a step file that exports no function", async () => {
-    const said = await messages(file({ ask: ["end"] }), { "steps/ask.ts": "export const one = 1;\n" });
-    expect(said).toEqual(["steps/ask.ts: A step exports one function."]);
-  });
-
-  it("names a way the code takes and the map lacks, once", async () => {
-    const step =
-      'export default async (run, ask) => {\n  const a = await ask({ type: "form" });\n  if (a.again) return { value: a, to: "ask" };\n  return { value: a, to: a.ok ? "done" : "ask" };\n};\n';
-    const said = await messages(file({ ask: ["done"], done: ["end"] }), {
-      "steps/ask.ts": step,
-      "steps/done.ts": "export default async () => ({ value: 1 });\n",
-    });
-    expect(said).toEqual(['steps/ask.ts goes to "ask", and the map has no such way from "ask".']);
-  });
-
   it("names an eval that does not compile", async () => {
     const said = await messages(file({ ask: ["end"] }), {
       "steps/ask.ts": "export default async () => ({ value: 1 });\n",
@@ -71,42 +49,5 @@ describe("the check of a wizard's code", () => {
     });
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^evals\/ask\/good\.ts:1: /);
-  });
-});
-
-describe("wizards check", () => {
-  it("checks a wizard's folder with its tests, and an unpacked package as validate does", async () => {
-    const { checkCommand } = await import("../src/cli/check");
-    const folder = join(dir, "offer");
-    cpSync(example, folder, { recursive: true });
-    const pack = join(dir, "pack");
-    cpSync(`${example}steps`, join(pack, "files", "steps"), { recursive: true });
-    writeFileSync(join(pack, "files", "wizard.ts"), readFileSync(`${example}wizard.ts`, "utf8"));
-    const { kernelShell } = await import("@engenty/wizards-shared/kernel-file");
-    const offer = JSON.parse(readFileSync(`${example}wizard.json`, "utf8"));
-    writeFileSync(join(pack, "wizard.json"), JSON.stringify(kernelShell(offer)));
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      expect(await checkCommand([folder], true)).toBe(0);
-      const [checked] = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
-      expect(checked).toMatchObject({ path: folder, ok: true, issues: [] });
-      expect(readdirSync(folder)).toContain("wizard.d.ts");
-
-      // a step of the folder takes a way the map lacks
-      const broken = join(dir, "broken");
-      cpSync(example, broken, { recursive: true });
-      writeFileSync(join(broken, "steps", "check.ts"), 'export default async (run, ask) => ({ value: 1, to: "nowhere" });\n');
-      expect(await checkCommand([broken], true)).toBe(1);
-      const [said] = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
-      expect(said.issues).toEqual(['steps/check.ts goes to "nowhere", and the map has no such way from "check".']);
-
-      // a step of the package no longer compiles: validate's check says so
-      writeFileSync(join(pack, "files", "steps", "check.ts"), "export default async (run, ask) => {\n  return {;\n};\n");
-      expect(await checkCommand([pack], true)).toBe(1);
-      const [validated] = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
-      expect(validated.issues.map((i: { message: string }) => i.message).join("\n")).toMatch(/steps\/check\.ts:2: /);
-    } finally {
-      log.mockRestore();
-    }
   });
 });

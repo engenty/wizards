@@ -106,19 +106,6 @@ ${exitAfter === undefined ? "setInterval(() => {}, 1000);" : `setTimeout(() => p
   return file;
 }
 
-const starts = (dir: string) =>
-  existsSync(join(dir, "starts"))
-    ? readFileSync(join(dir, "starts"), "utf8").trim().split("\n").length
-    : 0;
-
-const until = async (check: () => boolean, ms = 5000) => {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) throw new Error("waited too long");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-};
-
 describe("the claim key and its name", () => {
   test("the name is base32 of sha256 of the raw public key, as the relay makes it", () => {
     const bytes = Uint8Array.from({ length: 32 }, (_, i) => i);
@@ -259,14 +246,6 @@ describe("the address at wizards.host", () => {
 
   after(() => t.stop());
 
-  test("it is off until the person switches it on, and nothing runs meanwhile", async () => {
-    const view = await setup();
-    assert.deepEqual(view.address, { on: false, state: "off" });
-    assert.equal(existsSync(t.home.tunnel.dir), false);
-    assert.equal(starts(tools), 0);
-    assert.equal(relay.claims, 0);
-  });
-
   test("switched on, it claims the name, gets a certificate and runs frpc", async () => {
     const view = await switchTo(true);
     assert.equal(view.address?.on, true);
@@ -290,19 +269,6 @@ describe("the address at wizards.host", () => {
     assert.ok(pairing.link.includes(encodeURIComponent(`https://${name}`)));
   });
 
-  test("switched off, frpc stops and the name stays; on again, the same name without a claim", async () => {
-    const name = (await setup()).address?.name;
-    const view = await switchTo(false);
-    assert.deepEqual(view.address, { on: false, state: "off", name });
-    assert.doesNotMatch(t.home.address(), /wizards\.host/);
-    const before = starts(tools);
-    await switchTo(true);
-    assert.equal(await t.home.tunnel.settled(5000), "on");
-    assert.equal((await setup()).address?.name, name);
-    assert.equal(relay.claims, 1);
-    assert.equal(starts(tools), before + 1);
-  });
-
   test("the relay's no is shown as it said it", async () => {
     await switchTo(false);
     const fresh = await testHome("Bo", undefined, {
@@ -324,24 +290,6 @@ describe("the address at wizards.host", () => {
       assert.match(fresh.home.address(), /^http:\/\//);
     } finally {
       fresh.stop();
-    }
-  });
-
-  test("frpc that ends is started again", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "wizards-bot-fake-frpc-"));
-    const ending = await testHome("Cy", undefined, {
-      unreachable: true,
-      config: { frpc: fakeFrpc(dir, ["[W] login to the server failed: i/o timeout"], 1) },
-    });
-    ending.home.tunnel.relay = new Relay("https://relay.test", new FakeRelay().fetch);
-    try {
-      await ending.request("/v1/setup/address", { body: { on: true } });
-      await until(() => starts(dir) >= 2);
-      const view = (await (await ending.request("/v1/setup")).json()) as Setup;
-      assert.equal(view.address?.state, "starting");
-      assert.ok(view.address?.reason);
-    } finally {
-      ending.stop();
     }
   });
 

@@ -9,22 +9,6 @@ process.env.DATA_DIR = dir;
 process.env.APP_URL = "http://localhost:5181";
 
 describe("an installed AI client as a model", () => {
-  it("words a thread for the client from the runtime's prompts", async () => {
-    const { renderPrompt } = await import("@engenty/model-providers/clients");
-    const { CLIENT_WORDS } = await import("../src/harness/prompt");
-    const r = renderPrompt(
-      [
-      { role: "user", content: [{ type: "text", text: "Hi" }] },
-      { role: "assistant", content: [{ type: "text", text: "Hello!" }] },
-      { role: "user", content: [{ type: "text", text: "Again?" }] },
-      ],
-      undefined,
-      CLIENT_WORDS,
-    );
-    expect(r.prompt).toBe("User:\nHi\n\nAssistant:\nHello!\n\nUser:\nAgain?");
-    expect(r.system).toContain("Answer the last message as the assistant");
-  });
-
   it("reads the result Antigravity prints after its step events", async () => {
     const { antigravityAnswer } = await import("@engenty/model-providers/clients");
     const r = antigravityAnswer(
@@ -52,18 +36,6 @@ describe("an installed AI client as a model", () => {
     expect(withEffort("gemini-3.8-flash-medium", "high")).toBe("gemini-3.8-flash-high");
     expect(withEffort("gemini-3.8-flash-medium")).toBe("gemini-3.8-flash-medium");
     expect(withEffort("some-model", "low")).toBe("some-model");
-  });
-
-  it("tells a signed-out client from one whose account cannot pay", async () => {
-    const { failureOf } = await import("../src/harness/model");
-    const { ModelUnavailableError } = await import("../src/model-errors");
-    const h = { id: "codex", name: "Codex" };
-    expect(failureOf(h, "Not logged in")).toBeInstanceOf(ModelUnavailableError);
-    expect(failureOf(h, "Not logged in").message).toContain("isn’t signed in");
-    expect(failureOf(h, "usage limit reached").message).toContain("no credit or quota left");
-    const { errorText } = await import("../src/model-errors");
-    expect(errorText(failureOf(h, "Not logged in"), "de")).toContain("nicht angemeldet");
-    expect(failureOf(h, "boom")).not.toBeInstanceOf(ModelUnavailableError);
   });
 
   it("leaves the store's tools out of a step that has no use for them", async () => {

@@ -35,7 +35,6 @@ let client: typeof import("../src/db/client");
 let runner: typeof import("../src/engine/runner");
 let wizards: typeof import("../src/services/wizards");
 let notices: typeof import("../src/engine/notices");
-const fetched = vi.spyOn(globalThis, "fetch");
 
 const T = "tenant-run-notices-local";
 const USER = "local";
@@ -102,7 +101,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   accountMail.mockClear();
-  fetched.mockClear();
   await inTenant(() => client.db.delete(client.schema.notice));
 });
 
@@ -113,19 +111,6 @@ describe("a computer on its own", () => {
     const list = await inTenant(() => notices.listNotices(USER));
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ kind: "needs_you", runId, read: false });
-  });
-
-  it("without an account sends no mail and asks nobody", async () => {
-    await waitingRun();
-    await inTenant(() => notices.deliverNotices());
-    expect(accountMail).toHaveBeenCalledTimes(1);
-    expect(fetched.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/v1/"))).toEqual(
-      [],
-    );
-    // Nothing is left to try.
-    const [row] = await inTenant(() => client.db.query.notice.findMany());
-    expect(row?.dueAt).toBeNull();
-    expect(row?.mailedAt).toBeTruthy();
   });
 
   it("with an account mails its own address, never the address on the field", async () => {

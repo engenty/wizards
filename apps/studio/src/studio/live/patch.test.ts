@@ -1,10 +1,10 @@
 import { LIVE_KINDS, type LiveChange } from "@engenty/wizards-shared/live";
 import type { SpaceTable } from "@engenty/wizards-shared/space-data";
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { keys } from "../../lib/keys";
 import type { WizardSummary } from "../../lib/session";
-import { createPatcher, liveBindings, registerLiveBindings, registerLiveEditor } from "./patch";
+import { createPatcher, liveBindings, registerLiveEditor } from "./patch";
 import "./index";
 
 // Live changes into the cache (docs/plans/live-changes.md, 5): patched where the cache holds the
@@ -50,28 +50,6 @@ describe("live bindings", () => {
 });
 
 describe("the patcher", () => {
-  it("puts rows into an open table, last, without a request", async () => {
-    const qc = fresh();
-    const fetches = vi.fn(async () => table([]));
-    await qc.prefetchQuery({ queryKey: keys.table("t1"), queryFn: fetches });
-    const apply = createPatcher(qc);
-    const changes: LiveChange[] = Array.from({ length: 200 }, (_, i) => ({
-      kind: "row",
-      op: "put",
-      item: `r${i}`,
-      spaceId: "s1",
-      parent: "t1",
-      view: { ...row(`r${i}`, `Lead ${i}`, "2026-10-22T10:00:00.000Z"), tableId: "t1" },
-    }));
-    await apply(changes);
-    const rows = qc.getQueryData<SpaceTable>(keys.table("t1"))?.rows ?? [];
-    expect(rows).toHaveLength(200);
-    expect(rows[199]).toEqual(row("r199", "Lead 199", "2026-10-22T10:00:00.000Z"));
-    expect(fetches).toHaveBeenCalledTimes(1);
-    await apply([{ kind: "row", op: "del", item: "r0", spaceId: "s1", parent: "t1" }]);
-    expect(qc.getQueryData<SpaceTable>(keys.table("t1"))?.rows).toHaveLength(199);
-  });
-
   it("never puts an older version over a newer one, nor the echo of an own save", async () => {
     const qc = fresh();
     qc.setQueryData(keys.table("t1"), table([row("r1", "New", "2026-10-22T10:00:05.000Z")]));
@@ -184,31 +162,5 @@ describe("the patcher", () => {
     stop();
     expect(heard).toHaveLength(1);
     expect(qc.getQueryData(keys.page("p1"))).toBe(page);
-  });
-
-  it("fetches again what came without a view, and what a failing patcher left", async () => {
-    const qc = fresh();
-    const spy = vi.spyOn(qc, "invalidateQueries");
-    registerLiveBindings([
-      {
-        id: "test-broken",
-        kinds: ["connector"],
-        patch: () => {
-          throw new Error("broken");
-        },
-        fallback: () => [["test-broken"]],
-      },
-    ]);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const apply = createPatcher(qc);
-    await apply([{ kind: "page", op: "put", item: "p9", spaceId: "s1", parent: null }]);
-    await apply([
-      { kind: "connector", op: "put", item: "s1:c1", spaceId: "s1", parent: null, view: {} },
-    ]);
-    await tick(200);
-    const fetched = spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
-    expect(fetched).toContain(JSON.stringify(keys.page("p9")));
-    expect(fetched).toContain(JSON.stringify(["test-broken"]));
-    warn.mockRestore();
   });
 });

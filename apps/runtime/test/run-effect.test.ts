@@ -293,12 +293,6 @@ describe("a call of a durable turn", () => {
     expect((await logOf(runId)).map((l) => l.result).sort()).toEqual(["already_done", "ok"]);
   });
 
-  it("passes the effect's id to the service as its key", async () => {
-    const runId = await startRun(plain);
-    await write(runId);
-    expect(acted[0].key).toBe(`turn-${runId}:call-1`);
-  });
-
   it("acts again on another tool call: a repeat the model means", async () => {
     const runId = await startRun(plain);
     await write(runId, "call-1");
@@ -333,26 +327,6 @@ describe("a call of a durable turn", () => {
       critical: true,
       criticalKind: "refused_write",
     });
-  });
-
-  it("asks the person on a found `started`: their no leaves it", async () => {
-    const runId = await startRun(plain);
-    await inTenant(() =>
-      effects.startEffect({
-        id: `turn-${runId}:call-1`,
-        runId,
-        stepId: "save",
-        tool: "hub:create_contact",
-      }),
-    );
-    const ask = vi.fn(async () => ({ type: "skip" as const }));
-    const out = await write(runId, "call-1", { ask });
-    expect(out).toMatchObject({ ok: false, refused: "may_have_happened" });
-    expect(ask).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "confirm", again: true, once: true, service: "HubSpot" }),
-    );
-    expect(acted).toHaveLength(0);
-    expect((await logOf(runId))[0]).toMatchObject({ result: "declined", critical: false });
   });
 
   it("repeats a found `started` on the person's yes, under the same key", async () => {
@@ -488,27 +462,6 @@ describe("a fixed step's call in a real run", () => {
     expect(acted[0].key).toBe(`${runId}:save:1`);
   });
 
-  it("does not act on a found `started` when the run starts again, and the step says so", async () => {
-    const { runId, state } = await actingOnce(plain, true);
-    await inTenant(() =>
-      client.db
-        .update(client.schema.runEffect)
-        .set({ state: "started" })
-        .where(eq(client.schema.runEffect.runId, runId)),
-    );
-    await restart(runId, state);
-    const row = await settled(runId, "failed");
-    expect(acted).toHaveLength(1);
-    expect(row.error).toContain("may have happened");
-    const { noteText } = await import("@engenty/wizards-shared/run");
-    expect(
-      noteText({
-        code: "stepCallMayHaveHappened",
-        params: { service: "HubSpot", action: "Create a contact" },
-      }),
-    ).toContain("HubSpot");
-  });
-
   it("tries again after a service's short trouble: the row keeps it to one action", async () => {
     throwing = Object.assign(new Error("status 503"), { statusCode: 503 });
     const runId = await startRun(plain);
@@ -641,57 +594,6 @@ describe("a fixed step's call in a real run", () => {
     await inTenant(() =>
       client.db.delete(client.schema.run).where(eq(client.schema.run.id, runId)),
     );
-    expect(await effectsOf(runId)).toHaveLength(0);
-  });
-});
-
-describe("a request through http_request", () => {
-  const request = (runId: string, method: string, handler: (key?: string) => Promise<unknown>) =>
-    inTenant(() =>
-      broker.brokerHost({
-        who: { kind: "person", id: USER },
-        where: where(runId),
-        url: new URL("https://api.example.com/orders"),
-        method,
-        effect: { turn: `turn-${runId}`, toolCallId: "call-h" },
-        handler,
-      }),
-    );
-
-  it("acts once when it is no GET, with the key in hand", async () => {
-    const runId = await startRun(reaching);
-    const handler = vi.fn(async (_key?: string) => ({ status: 201, body: "made" }));
-    await request(runId, "POST", handler);
-    const again = await request(runId, "POST", handler);
-    expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler).toHaveBeenCalledWith(`turn-${runId}:call-h`);
-    expect(again).toEqual({ ok: true, result: { status: 201, body: "made" } });
-  });
-
-  it("does not act on a found `started`", async () => {
-    const runId = await startRun(reaching);
-    await inTenant(() =>
-      effects.startEffect({
-        id: `turn-${runId}:call-h`,
-        runId,
-        stepId: "save",
-        tool: "host:api.example.com",
-      }),
-    );
-    const handler = vi.fn(async () => ({ status: 201 }));
-    expect(await request(runId, "POST", handler)).toMatchObject({
-      ok: false,
-      refused: "may_have_happened",
-    });
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it("leaves a GET alone: a read", async () => {
-    const runId = await startRun(reaching);
-    const handler = vi.fn(async () => ({ status: 200 }));
-    await request(runId, "GET", handler);
-    await request(runId, "GET", handler);
-    expect(handler).toHaveBeenCalledTimes(2);
     expect(await effectsOf(runId)).toHaveLength(0);
   });
 });

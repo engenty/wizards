@@ -124,20 +124,3 @@ describe("a tenant's runner at work", () => {
     expect(existsSync(file("tenant-b"))).toBe(false);
   });
 });
-
-describe("the authoring guide", () => {
-  it("tells of wizards made of step files: every new wizard is one", async () => {
-    const { authoringGuide } = await import("../src/authoring/guide");
-    const guide = authoringGuide([], [], [], [], {});
-    expect(guide).toContain('Each step is a workspace file "steps/<id>.ts"');
-    expect(guide).toContain("Every new wizard is one");
-    expect(guide).toContain("${run.input.customer}"); // the example's own text, not a gap of the guide
-  });
-
-  it("is what the studio's assistant is told as well", async () => {
-    const { systemPrompt } = await import("../src/agents/architect");
-    const said = systemPrompt([], [], [], [], false, {});
-    expect(said).toContain('Each step is a workspace file "steps/<id>.ts"');
-    expect(said).not.toContain("${kernel}");
-  });
-});

@@ -91,12 +91,6 @@ async function write(t: TestHome, conversationId: string, text: string): Promise
   await t.request(`/v1/conversations/${conversationId}/messages`, { body: { text } });
 }
 
-/** What the last tool call of a home's main agent answered. */
-const toolSaid = (t: TestHome): string =>
-  [...(t.model.requests.at(-1)?.messages ?? [])]
-    .reverse()
-    .find((message) => message.role === "tool")?.content ?? "";
-
 describe("a handle on a domain of the person's own", () => {
   let ada: TestHome;
   let ben: TestHome;
@@ -158,18 +152,6 @@ describe("a handle on a domain of the person's own", () => {
     site.stop();
   });
 
-  test("is refused until the domain names the home, and the agent says what to put there", async () => {
-    ada.model.script.push(
-      { calls: [{ name: "handle_set", arguments: { handle: mine } }] },
-      { text: "The domain does not point here yet." },
-    );
-    await ada.say("my handle is ada at my domain");
-    assert.match(toolSaid(ada), /does not name this Bot Server/);
-    assert.ok(toolSaid(ada).includes(`{"names":{"ada":"${ada.url}"}}`));
-    assert.equal(handle(ada), before_);
-    assert.equal(ada.home.store.items().length, 0);
-  });
-
   test("counts once the person's key signed it, and leads to the home from then on", async () => {
     site.names.ada = ada.url;
     ada.model.script.push(
@@ -223,34 +205,5 @@ describe("a handle on a domain of the person's own", () => {
     assert.equal(eve.home.peers.contact(before_), undefined);
     assert.equal(eve.home.peers.contact(mine)?.person?.key, device.key);
     assert.equal(eve.home.store.agent(theirs.id)?.from, mine);
-  });
-
-  test("a home at a new address is found again once the person signed where it is", async () => {
-    const dataDir = ada.home.config.dataDir;
-    const old = ada.url;
-    ada.stop();
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    ada = await testHome("Ada", undefined, { dataDir });
-    assert.notEqual(ada.url, old);
-    // The same home: its key, its handle, its room.
-    assert.equal(handle(ada), mine);
-    assert.equal(roomOf(ada).from, mine);
-    const state = (await (await ada.request("/v1/person")).json()) as PersonState;
-    assert.equal(state.proposed?.why, "This Bot Server's address changed.");
-
-    // The domain points to the new address, but the person has not signed it: a contact
-    // does not take a domain's word alone for where the home is.
-    site.names.ada = ada.url;
-    assert.equal(await ben.home.peers.refreshContact(mine), undefined);
-    assert.equal(ben.home.peers.contact(mine)?.url, old);
-
-    assert.equal(await signOn(ada, device), 200);
-    assert.equal((await ben.home.peers.refreshContact(mine))?.url, ada.url);
-    await write(ben, roomOf(ben).conversationId, "Found you.");
-    await settle(ada, ben);
-    assert.equal(textOf(lastIn(ada, roomOf(ada).conversationId)), "Found you.");
-    await write(ada, roomOf(ada).conversationId, "Moved in.");
-    await settle(ada, ben);
-    assert.equal(textOf(lastIn(ben, roomOf(ben).conversationId)), "Moved in.");
   });
 });

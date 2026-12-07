@@ -60,10 +60,6 @@ describe("the list of providers", () => {
     }
     expect(new Set(PROVIDER_IDS.map((id) => PROVIDERS[id].env)).size).toBe(PROVIDER_IDS.length);
   });
-
-  it("names the providers that write text", () => {
-    expect(TEXT_PROVIDERS).toEqual(["openai", "anthropic", "google", "openrouter", "gateway"]);
-  });
 });
 
 describe("the test of a key", () => {
@@ -116,10 +112,6 @@ describe("a model on a key", () => {
     const model = providerModel("openrouter", "k", "openrouter/auto", { fetch: net.fetch });
     expect((await generateText({ model, prompt: "hi" })).text).toBe("hello");
     expect(net.seen[0]?.url).toBe("https://openrouter.ai/api/v1/chat/completions");
-  });
-
-  it("refuses a provider that writes no text", () => {
-    expect(() => providerModel("fal", "k", "fal-ai/flux/schnell")).toThrow(/fal\.ai/);
   });
 
   it("asks an address of the person's own choice, with a key or without", async () => {

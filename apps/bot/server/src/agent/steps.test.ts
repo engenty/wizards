@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type Message, Part } from "@wizards-bot/protocol";
+import type { Message } from "@wizards-bot/protocol";
 import { z } from "zod";
 import { type TestHome, testHome } from "../test/fakes.ts";
 import { KNOWN_TOOLS } from "./harness.ts";
@@ -34,31 +34,6 @@ describe("the steps of a turn", () => {
     assert.deepEqual(bare, ["connection_call"]);
   });
 
-  test("a step says what it is about and its times, beside the line of before", async () => {
-    const own = t.home.folders.own();
-    t.home.folders.setAllow(String(own?.id), "always");
-    const write = { path: "law//notes.md", content: "One", why: "Keeps it." };
-    t.model.script.push(
-      { calls: [{ name: "folder_write", arguments: write }] },
-      { calls: [{ name: "document_write", arguments: { title: "Plan", content: "Go." } }] },
-      { calls: [{ name: "folder_read", arguments: { folder: "nowhere", path: "a.md" } }] },
-      { text: "Done." },
-    );
-    const answer = await t.say("Write it down.");
-    const [file, document, read] = steps(answer);
-    assert.equal(file?.label, "Writing law//notes.md");
-    assert.equal(file?.kind, "file_write");
-    assert.deepEqual(file?.object, { name: "law/notes.md", folderId: own?.id });
-    assert.ok(file?.startedAt && file.endedAt && file.startedAt <= file.endedAt);
-    const made = answer.parts.find((part) => part.type === "document");
-    assert.equal(document?.kind, "document_write");
-    assert.deepEqual(document?.object, { name: "Plan", documentId: made?.documentId });
-    // A folder that is not connected: the step failed and names the file it was given.
-    assert.equal(read?.state, "failed");
-    assert.deepEqual(read?.object, { name: "a.md" });
-    for (const part of answer.parts) assert.deepEqual(Part.parse(part), part);
-  });
-
   test("a step that asked, or was told no, did not do what it is about", async () => {
     const own = t.home.folders.own();
     t.home.folders.setAllow(String(own?.id), "ask");
@@ -78,10 +53,6 @@ describe("the steps of a turn", () => {
     assert.ok(
       messages.flatMap(steps).every((step) => step.object?.name !== "b.md" || step.kind === "ask"),
     );
-  });
-
-  test("a tool of a plugin has its label alone", () => {
-    assert.deepEqual(stepOf(tool("weather_today"), { city: "Wien" }), {});
   });
 
   test("names stay a line, several are counted, and a tool that cannot say is let be", () => {

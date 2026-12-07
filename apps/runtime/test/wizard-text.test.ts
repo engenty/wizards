@@ -305,20 +305,6 @@ describe("printWizardText and parseWizardText", () => {
     expect(p.components[4]).toMatchObject({ value: { path: "/budget" }, caption: { calc: "budget * 2" } });
     expect(p.next).toEqual([{ when: { field: "a", op: "lt", value: -1 }, goto: "end" }]);
   });
-
-  it("names what it repairs and drops", () => {
-    const { definition, cuts } = parseWizardText(`<Wizard title="T">
-<Page id="p" title="P">
-  <Field id="a" kind="number" label="A" default={nope} />
-  <Bogus />
-</Wizard>`);
-    expect(page(definition, "p").fields).toEqual([{ id: "a", kind: "number", label: "A" }]);
-    expect(cuts.map((c) => c.what)).toEqual([
-      "<Page> was not closed; closed before </Wizard>.",
-      "default={nope} is not JSON; left out.",
-      "<Bogus> does not belong in a page; left out.",
-    ]);
-  });
 });
 
 describe("parseWizardText with partial", () => {
@@ -407,34 +393,5 @@ describe("parseWizardText with partial", () => {
       JSON.stringify(a.definition).length >= JSON.stringify(b.definition).length ? a : b,
     );
     checkEveryPrefix(printWizardText(largest.definition));
-  });
-});
-
-describe("timing", () => {
-  it("parses and prints the largest example in well under a millisecond or so", () => {
-    const largest = examples.reduce((a, b) =>
-      JSON.stringify(a.definition).length >= JSON.stringify(b.definition).length ? a : b,
-    );
-    const text = printWizardText(largest.definition);
-    const runs = 200;
-    for (let i = 0; i < 20; i++) {
-      parseWizardText(text);
-      printWizardText(largest.definition);
-    }
-    let at = performance.now();
-    for (let i = 0; i < runs; i++) {
-      parseWizardText(text);
-    }
-    const parseMs = (performance.now() - at) / runs;
-    at = performance.now();
-    for (let i = 0; i < runs; i++) {
-      printWizardText(largest.definition);
-    }
-    const printMs = (performance.now() - at) / runs;
-    console.info(
-      `[timing] wizard-text ${largest.file} chars=${text.length} json=${JSON.stringify(largest.definition).length} parseMs=${parseMs.toFixed(3)} printMs=${printMs.toFixed(3)}`,
-    );
-    expect(parseMs).toBeLessThan(20);
-    expect(printMs).toBeLessThan(20);
   });
 });

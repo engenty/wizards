@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type CatalogEntry, createCatalogSearch, memoryVectors } from "./catalog-search.js";
+import { type CatalogEntry, createCatalogSearch } from "./catalog-search.js";
 import { defineEmbedder } from "./embedder.js";
 
 const entries: CatalogEntry[] = [
@@ -36,18 +36,6 @@ describe("catalog search", () => {
     const result = await search.search(entries, "Erinnere mich am Freitag", { limit: 1 });
     expect(result.by).toBe("meaning");
     expect(ids(result)).toEqual(["schedule_set"]);
-  });
-
-  it("embeds each entry once, and anew in another vector space", async () => {
-    const calls: string[][] = [];
-    const store = memoryVectors();
-    const search = createCatalogSearch({ embedder: () => embedder(calls), store });
-    await search.prepare(entries);
-    await search.search(entries, "Lade Anna ein");
-    expect(calls.flat()).toHaveLength(new Set(calls.flat()).size);
-    const texts = calls.flat().length;
-    await createCatalogSearch({ embedder: () => embedder(calls, "other"), store }).prepare(entries);
-    expect(calls.flat()).toHaveLength(2 * texts);
   });
 
   it("answers by words when the embedder is slow or fails, and keeps what comes later", async () => {

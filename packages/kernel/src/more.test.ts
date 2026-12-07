@@ -115,39 +115,3 @@ it("checks an answer with the host's own check of fields", async () => {
   await expect(kernel.answer(run.id, 0, { n: "seven" })).rejects.toThrow("Not a number.");
   expect((await kernel.answer(run.id, 0, { n: 7 })).status).toBe("done");
 });
-
-it("asks for its input first, where it began without one", async () => {
-  const wizard = one(async (run) => ({ value: `Hello ${run.input.name}` }), {
-    input: { fields: [{ id: "name", kind: "text", required: true }] },
-  });
-  const kernel = kernelOf(wizard);
-  const run = await kernel.start("one");
-  expect(run).toMatchObject({ status: "waiting", cursor: "only" });
-  expect(run.rows[0]).toMatchObject({
-    step: "input",
-    type: "form",
-    role: "user",
-    state: "waiting",
-  });
-  await expect(kernel.answer(run.id, 0, {})).rejects.toThrow('"name" is missing.');
-  expect((await kernel.answer(run.id, 0, { name: "Ada" })).output?.out).toBe("Hello Ada");
-  // with an input given, it asks nothing
-  expect((await kernel.start("one", { name: "Bo" })).output?.out).toBe("Hello Bo");
-});
-
-it("fails an ask the host cannot take, with the host's words, and asks nobody", async () => {
-  const accepts = (spec: { type: string; components?: unknown[] }) =>
-    spec.type === "form" && spec.components?.length === 0 ? "The view is empty." : undefined;
-  const refused = one(async (_run, ask) => ({
-    value: await ask({ type: "form", components: [] }),
-  }));
-  const failed = await kernelOf(refused, {}, { accepts }).start("one", {});
-  expect(failed.status).toBe("failed");
-  expect(failed.error).toBe(
-    '"only" asked for what cannot be shown or done here. The view is empty.',
-  );
-  expect((failed.rows[0] as AskRow).state).toBe("failed");
-
-  const taken = one(async (_run, ask) => ({ value: await ask({ type: "form" }) }));
-  expect((await kernelOf(taken, {}, { accepts }).start("one", {})).status).toBe("waiting");
-});

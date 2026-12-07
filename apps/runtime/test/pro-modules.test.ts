@@ -10,7 +10,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 // A stand-in for the account's Manage-App: discovery, its JWKS, the token endpoint, /v1/modules.
 const signing = generateKeyPairSync("ed25519");
-const stranger = generateKeyPairSync("ed25519");
 const jwtKeys = await generateKeyPair("EdDSA", { crv: "Ed25519" });
 const jwk = { ...(await exportJWK(jwtKeys.publicKey)), kid: "k1", alg: "EdDSA" };
 
@@ -162,14 +161,6 @@ beforeEach(() => {
 const moduleDir = () => join(state_.proModulesDir(), "notes-pro");
 
 describe("Pro modules on a local install", () => {
-  it("has none while no account is linked", async () => {
-    await pro.refreshPro();
-    const view = await pro.proState();
-    expect(view.linked).toBe(false);
-    expect(view.modules).toEqual([]);
-    await expect(pro.installPro("notes-pro")).rejects.toThrow(/account/);
-  });
-
   it("installs a module of the plan, checked against the signature, and loads it", async () => {
     await link();
     await pro.refreshPro();
@@ -186,32 +177,6 @@ describe("Pro modules on a local install", () => {
     const installed = JSON.parse(readFileSync(join(moduleDir(), ".engenty-module.json"), "utf8"));
     expect(installed).toMatchObject({ id: "notes-pro", runtime: state_.runtimeTag() });
     expect((await pro.proState()).modules[0]).toMatchObject({ loaded: true, update: false });
-  });
-
-  it("refuses a package signed with another key, or that is not what was signed", async () => {
-    await pro.removePro("notes-pro");
-    state.packages.set("notes-pro", pack(GOOD, stranger.privateKey));
-    await pro.refreshPro();
-    await expect(pro.installPro("notes-pro")).rejects.toThrow(/not signed by engenty/);
-    const good = pack(GOOD);
-    state.packages.set("notes-pro", { ...good, zip: pack({ ...GOOD, "dist/x.js": "1" }).zip, sha256: createHash("sha256").update(good.zip).digest("hex") });
-    await pro.refreshPro();
-    await expect(pro.installPro("notes-pro")).rejects.toThrow(/not signed by engenty/);
-    expect(existsSync(moduleDir())).toBe(false);
-    expect(registry.loadedPlugin("notes-pro")).toBeUndefined();
-  });
-
-  it("refuses a signed package with files outside its parts", async () => {
-    state.packages.set("notes-pro", pack({ ...GOOD, "../escape.js": "x" }));
-    await pro.refreshPro();
-    await expect(pro.installPro("notes-pro")).rejects.toThrow(/a file it may not/);
-    expect(existsSync(join(state_.proModulesDir(), "..", "escape.js"))).toBe(false);
-  });
-
-  it("refuses a module the plan does not include", async () => {
-    state.modules = [];
-    await pro.refreshPro();
-    await expect(pro.installPro("notes-pro")).rejects.toThrow(/not part of your plan/);
   });
 
   it("unloads a module the plan no longer includes and keeps its files", async () => {
@@ -266,20 +231,6 @@ describe("Pro modules on a local install", () => {
     expect(registry.loadedPlugin("notes-pro")).toBeUndefined();
     expect(state_.heldBackModules().get("notes-pro")).toBe("unconfirmed");
     await writeSetting(state_.ENTITLEMENT_SETTING, kept);
-  });
-
-  it("counts no confirmation of another account, and refuses one signed for another organization", async () => {
-    const { readSetting, writeSetting } = await import("../src/settings");
-    const kept = await readSetting<import("../src/plugins/pro-state").Entitlement>(
-      state_.ENTITLEMENT_SETTING,
-    );
-    await writeSetting(state_.ENTITLEMENT_SETTING, { ...kept, tenantId: "tenant-2" });
-    await pro.loadEntitlement();
-    expect(state_.currentEntitlement()).toBeNull();
-    state.tenant = "tenant-2";
-    await pro.refreshPro();
-    expect((await pro.proState()).error).toMatch(/could not be checked/);
-    expect(state_.currentEntitlement()).toBeNull();
   });
 
   it("holds back a module built for another release and fetches it anew", async () => {

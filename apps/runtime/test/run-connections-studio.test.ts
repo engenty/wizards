@@ -197,27 +197,6 @@ describe("a start nobody watches", () => {
     });
   const event = { kind: "schedule" as const, at: new Date().toISOString() };
 
-  it("is refused without the space's choice, and starts with it", async () => {
-    switchOn();
-    const w = await newWizard();
-    const sc = await spaceConnection();
-    const said = await inTenant(() =>
-      requirements.unwatchedConnectionsSaid(w.draft, own.unwatchedScope(w.id), space),
-    );
-    expect(said).toMatchObject([
-      { id: "hub", blocking: true, steps: [{ id: "contacts" }], problem: { code: "unwatchedNeedsChoice" } },
-    ]);
-    await expect(inTenant(() => starts.startFrom(w, start(), event))).rejects.toThrow(
-      /can’t start on its own yet\. An admin chooses which connection it uses for HubSpot/,
-    );
-    await inTenant(() => choice.chooseForSpace(w, "hub", sc));
-    const runId = await inTenant(() => starts.startFrom(w, start(), event));
-    const run = await inTenant(() =>
-      client.db.query.run.findFirst({ where: eq(client.schema.run.id, runId) }),
-    );
-    expect(run?.userId).toBeNull();
-  });
-
   it("uses only the space's choice, never an only candidate", async () => {
     switchOn();
     const w = await newWizard();

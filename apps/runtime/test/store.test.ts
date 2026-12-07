@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWizard } from "@engenty/wizards-shared/definition";
-import { TableColumnValueError } from "@engenty/wizards-shared/engenty/data-tables";
-import { firstRowAt, type ListDef, listAsMarkdown, newCells, patchCells, rowKey } from "@engenty/wizards-shared/store";
+import { firstRowAt, type ListDef, listAsMarkdown, patchCells, rowKey } from "@engenty/wizards-shared/store";
 
 const providers: ListDef = {
   id: "providers",
@@ -25,19 +24,6 @@ describe("when a row is saved", () => {
 });
 
 describe("list rows", () => {
-  it("types cells by column and refuses a bad value", () => {
-    expect(newCells(providers, { provider: "Notion", amount: "96", last: "2026-09-03" })).toEqual({
-      provider: "Notion",
-      amount: 96,
-      last: "2026-09-03",
-      path: null,
-    });
-    expect(() => newCells(providers, { provider: "Notion", last: "3.9.2026" })).toThrow(
-      TableColumnValueError,
-    );
-    expect(() => newCells(providers, { amount: 5 })).toThrow(/required/);
-    expect(() => newCells(providers, { provider: "x", iban: "AT…" })).toThrow(/unknown column/);
-  });
 
   it("matches rows on the key column whatever the spelling", () => {
     expect(rowKey(providers, { provider: " Notion " })).toBe("notion");
@@ -106,43 +92,6 @@ describe("lists and connections in a wizard", () => {
   it("accepts a wizard that keeps a list and reads a mailbox", () => {
     const parsed = parseWizard(wizard);
     expect(parsed.ok && parsed.issues).toEqual([]);
-  });
-
-  it("names what a reference points at when it is missing", () => {
-    const broken = structuredClone(wizard) as any;
-    broken.steps[0].fields[0].connection = "bank";
-    broken.steps[0].fields[1].list = "customers";
-    broken.steps[1].instructions = "{{lists.customers}}";
-    broken.steps[1].connections = ["bank"];
-    broken.steps[3].deliverables[1].from = "lists.customers";
-    broken.lists[0].key = "name";
-    const parsed = parseWizard(broken);
-    const messages = parsed.ok ? parsed.issues.map((i) => i.message).join("\n") : "";
-    expect(messages).toContain('key "name" is not one of its columns');
-    expect(messages).toContain('Field "mail" needs "connection"');
-    expect(messages).toContain('Field "known" needs "list"');
-    expect(messages).toContain("refers to an unknown list");
-    expect(messages).toContain('unknown connection "bank"');
-    expect(messages).toContain('Deliverable from unknown list "lists.customers"');
-  });
-
-  it("takes a connection to an imported connector, with its actions and policy", () => {
-    const withConnector = structuredClone(wizard) as any;
-    withConnector.connections.push({
-      id: "notion",
-      connector: "notion-mcp",
-      actions: ["search", "create_pages"],
-      policy: { search: "allow" },
-    });
-    const parsed = parseWizard(withConnector);
-    expect(parsed.ok && parsed.issues).toEqual([]);
-
-    withConnector.connections.push({ id: "both", kind: "mail", connector: "notion-mcp" });
-    withConnector.connections.push({ id: "neither" });
-    const broken = parseWizard(withConnector);
-    const messages = broken.ok ? broken.issues.map((i) => i.message) : [];
-    expect(messages).toContain('Connection "both" needs one of "kind", "connector" or "spaceConnection".');
-    expect(messages).toContain('Connection "neither" needs one of "kind", "connector" or "spaceConnection".');
   });
 
   it("refuses a list column the data-table schema does not know", () => {

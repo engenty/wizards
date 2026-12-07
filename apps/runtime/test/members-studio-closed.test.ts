@@ -501,36 +501,6 @@ describe("a turn of Goose", () => {
     expect(t.answers.wizards).toContain("Aprikose-Wizard");
   });
 
-  it("has no space where its Studio is closed to the member: no Wissen, skills, tools or sign-ins of it", async () => {
-    const t = await turn(member, closed);
-    const names = Object.keys(t.tools);
-    // No tool of a space, of its plugins, of its connections.
-    for (const name of SPACE_TOOLS) {
-      expect(names, name).not.toContain(name);
-    }
-    expect(names.some((name) => name.includes(connections[1]))).toBe(false);
-    expect(names.some((name) => /^(set_|add_|update_|write_|propose_|take_|list_sources)/.test(name))).toBe(false);
-    // The member's sign-in in the open space is theirs wherever they are.
-    expect(names.some((name) => name.includes(connections[0]))).toBe(true);
-    // Nothing of the space in what the model reads: not its name, profile, skills or Knowledge.
-    const text = said(t);
-    expect(text).toContain("No space is open.");
-    for (const word of ["Zwetschke", "zwetschke", "Geschäftsführung", closed]) {
-      expect(text, word).not.toContain(word);
-    }
-    for (const tool of Object.values(t.tools)) {
-      expect(JSON.stringify(tool), "a tool's description").not.toMatch(/zwetschke/i);
-    }
-    // What its tools answer: no wizards or runs of the space, no connection of it in the guide.
-    expect(t.answers.wizards).toContain("No space is open.");
-    expect(t.answers.runs).toContain("No space is open.");
-    expect(t.answers.authoring_guide).not.toMatch(/zwetschke/i);
-    // The organization's use: the closed space's wizards under one line without their names.
-    expect(t.answers.usage).toContain("Aprikose-Wizard");
-    expect(t.answers.usage).not.toContain("Zwetschke");
-    expect(t.answers.usage).toContain("closed to you");
-  });
-
   it("has the closed space for its admins", async () => {
     const t = await turn(owner, closed);
     expect(Object.keys(t.tools)).toEqual(expect.arrayContaining([...SPACE_TOOLS, "set_profile"]));

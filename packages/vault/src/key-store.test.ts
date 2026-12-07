@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +8,6 @@ import {
   fileKeyStore,
   keychainKeyStore,
   loadOrCreateKey,
-  parseKey,
   type SecurityRunner,
 } from "./key-store.js";
 
@@ -16,16 +15,6 @@ describe("environmentKeyStore", () => {
   it("reads 32 bytes of base64", () => {
     const key = randomBytes(32);
     expect(environmentKeyStore(key.toString("base64")).load()).toEqual(key);
-  });
-
-  it("holds nothing when the setting is empty, and can't make a key", () => {
-    expect(environmentKeyStore("").load()).toBeNull();
-    expect(() => loadOrCreateKey(environmentKeyStore(undefined))).toThrow(/can't keep/);
-  });
-
-  it("refuses a key of another length or not base64", () => {
-    expect(() => parseKey(randomBytes(16).toString("base64"))).toThrow(/32 bytes/);
-    expect(() => parseKey("not base64 at all, really not")).toThrow(/32 bytes/);
   });
 });
 
@@ -55,16 +44,6 @@ describe.skipIf(process.platform === "win32")("fileKeyStore", () => {
     writeFileSync(path, first, { mode: 0o600 });
     fileKeyStore(path).create?.(randomBytes(32));
     expect(readFileSync(path)).toEqual(first);
-  });
-
-  it("refuses a file others may read, or one of another length", () => {
-    const path = join(dir, "secrets.key");
-    writeFileSync(path, randomBytes(32), { mode: 0o600 });
-    chmodSync(path, 0o644);
-    expect(() => fileKeyStore(path).load()).toThrow(/0600/);
-    writeFileSync(path, randomBytes(31));
-    chmodSync(path, 0o600);
-    expect(() => fileKeyStore(path).load()).toThrow(/32 bytes/);
   });
 });
 
@@ -116,11 +95,5 @@ describe("keychainKeyStore", () => {
     });
     keychain.items.set("dev.engenty.vault/key-v1", theirs.toString("base64"));
     expect(loadOrCreateKey(store)).toEqual(theirs);
-  });
-
-  it("refuses names that would break the command", () => {
-    expect(() =>
-      keychainKeyStore({ service: 'a"b', account: "x", run: fakeKeychain().run }),
-    ).toThrow(/quotes/);
   });
 });

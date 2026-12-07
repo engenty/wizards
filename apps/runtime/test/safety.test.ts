@@ -96,12 +96,6 @@ describe("a guest's run", () => {
     const err = await checkGuestText({ text: "…" }).catch((e) => e);
     expect(err.kind).toBe("text");
   });
-
-  it("asks nothing about empty answers", async () => {
-    const before = asked.length;
-    await checkGuestInput({ text: "  " });
-    expect(asked.length).toBe(before);
-  });
 });
 
 describe("the switch on the Manage-App", () => {

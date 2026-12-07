@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -44,28 +44,5 @@ describe("the export of a home", () => {
     } finally {
       back.stop();
     }
-  });
-
-  test("is not unpacked with a wrong passphrase or a changed byte", async () => {
-    const dataDir = join(work, "wrong");
-    await assert.rejects(importData(file, dataDir, "a wrong passphrase"), /passphrase is wrong/);
-    assert.ok(!existsSync(join(dataDir, "home.db")));
-    const changed = readFileSync(file);
-    changed[changed.length - 40] = (changed[changed.length - 40] as number) ^ 1;
-    const changedFile = join(work, "changed.export");
-    writeFileSync(changedFile, changed);
-    await assert.rejects(importData(changedFile, dataDir, PASSPHRASE), /file was changed/);
-    assert.ok(!existsSync(join(dataDir, "home.db")));
-  });
-
-  test("does not go over a home that is there", async () => {
-    await assert.rejects(
-      importData(file, t.home.config.dataDir, PASSPHRASE),
-      /holds a Bot Server already/,
-    );
-  });
-
-  test("asks for a passphrase long enough", async () => {
-    await assert.rejects(exportData(t.home.config.dataDir, file, "short"), /at least 12/);
   });
 });

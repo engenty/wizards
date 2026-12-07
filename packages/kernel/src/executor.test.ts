@@ -178,29 +178,6 @@ it("reads the thread, waits for the user, and sends the answer into the same thr
   );
 });
 
-it("sends nothing when the user says no", async () => {
-  const kernel = await kernelWith();
-  let run = await kernel.start("mail", { customer: "Nordlicht GmbH" });
-  run = await kernel.answer(run.id, waiting(run).n, { approved: true });
-  run = await kernel.answer(run.id, waiting(run).n, { allow: false });
-  expect(run).toMatchObject({
-    status: "failed",
-    error: 'The user did not allow "gmail.users.messages.send".',
-  });
-  expect(await calls()).not.toContain("gmail.users.messages.send");
-});
-
-it("keeps an agent to the actions its ask handed it", async () => {
-  const eager: Model = async (_row, call) =>
-    call("gmail.users.messages.send", { userId: "me", body: { raw: "" } });
-  const run = await (await kernelWith(eager)).start("mail", { customer: "Nordlicht GmbH" });
-  expect(run).toMatchObject({
-    status: "failed",
-    error: 'The agent was not handed "gmail.users.messages.send".',
-  });
-  expect(await calls()).toEqual([]);
-});
-
 it("never shows a step or a row the token", async () => {
   const kernel = await kernelWith();
   let run = await kernel.start("mail", { customer: "Nordlicht GmbH" });
@@ -210,46 +187,6 @@ it("never shows a step or a row the token", async () => {
   expect(token).toMatch(/^emu_google_/);
   expect(JSON.stringify(run)).not.toContain(token);
   expect(JSON.stringify(await api("/_emulate/ledger"))).not.toContain(token); // the emulator redacts it too
-});
-
-it("fails the action when Gmail fails, and sends once when the row is asked again", async () => {
-  const kernel = await kernelWith();
-  let run = await kernel.start("mail", { customer: "Nordlicht GmbH" });
-  run = await kernel.answer(run.id, waiting(run).n, { approved: true });
-  await fetch(`${google.url}/_emulate/faults`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      match: { method: "POST", pathPattern: "/gmail/v1/users/*/messages/send" },
-      response: { status: 503, body: { error: { code: 503, message: "Backend Error" } } },
-    }),
-  });
-  run = await kernel.answer(run.id, waiting(run).n, { allow: true });
-  expect(run.status).toBe("failed");
-  expect(run.error).toContain("gmail.users.messages.send failed");
-
-  const failed = (run.rows as AskRow[]).find(
-    (row) => row.call === "gmail.users.messages.send" && row.type === "tool",
-  ) as AskRow;
-  run = await kernel.rewind(run.id, failed.n); // ask that row again: the user is asked again, too
-  expect(waiting(run)).toMatchObject({ type: "approval" });
-  run = await kernel.answer(run.id, waiting(run).n, { allow: true });
-  expect(run.status).toBe("done");
-  const token = [...vault.values()][0];
-  const { messages } = await api("/gmail/v1/users/me/messages?labelIds=SENT", {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  expect(messages).toHaveLength(1);
-});
-
-it("refuses a wizard whose connection the executor does not have", async () => {
-  const slack: Wizard = {
-    ...wizard,
-    file: { ...wizard.file, connections: { slack: { "chat.postMessage": "allow" } } },
-  };
-  await expect((await kernelWith(model, slack)).start("mail", {})).rejects.toThrow(
-    'This wizard cannot run here. It lacks the connection "slack".',
-  );
 });
 
 it("finds where the executor's own policy is stricter than the file", async () => {

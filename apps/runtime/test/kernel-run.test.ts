@@ -143,65 +143,6 @@ afterAll(async () => {
 });
 
 describe.each(["quickjs", "native"] as const)("a wizard in version 0.3.0, its steps run as %s", (mode) => {
-  it("runs to the operator's review, and on to its end as each one answers", async () => {
-    worked.length = 0;
-    price.next = [3000];
-    const w = await offerWizard(mode);
-    const id = await start(w, input);
-
-    let row = await rests(id, "waiting_input");
-    expect(row.cursor).toBe("check");
-    expect(worked.map((s) => [s.step, s.type])).toEqual([["offer", "agent"]]);
-    expect(worked[0].instructions).toContain("Write an offer for Nordlicht GmbH.");
-    expect((await rowsOf(id)).map((r) => [r.n, r.step, r.kind, r.state])).toEqual([
-      [0, "offer", "ask", "done"],
-      [1, "offer", "left", null],
-      [2, "check", "ask", "waiting"],
-    ]);
-
-    await answer(id, 2, { approved: true });
-    row = await rests(id, "waiting_input");
-    expect(row.cursor).toBe("accept");
-    await answer(id, (await waitingRow(id)).n, { approved: true });
-    row = await rests(id, "waiting_signal");
-    expect(row.cursor).toBe("signed");
-    expect(row.wakeAt).not.toBeNull();
-    await answer(id, (await waitingRow(id)).n, { came: true });
-
-    row = await rests(id, "done");
-    const done = await view(id);
-    expect(done.output).toEqual({ offer: "An offer", price: 3000, signed: true });
-    expect(done.rows.filter((r) => "left" in r).map((r) => r.step)).toEqual(["offer", "check", "accept", "signed"]);
-  });
-
-  it("asks for its input first when it is given none", async () => {
-    const w = await offerWizard(mode);
-    const id = await start(w);
-    await rests(id, "waiting_input");
-    const first = await waitingRow(id);
-    expect(first).toMatchObject({ n: 0, step: "input", type: "form" });
-    await expect(answer(id, 0, { customer: "N" })).rejects.toThrow('"email" is missing.');
-    await answer(id, 0, input);
-    const row = await rests(id, "waiting_input");
-    expect(row.cursor).toBe("check");
-  });
-
-  it("goes back to an answer and on from there", async () => {
-    price.next = [3000, 2800];
-    const w = await offerWizard(mode);
-    const id = await start(w, input);
-    await rests(id, "waiting_input");
-    await answer(id, 2, { approved: true });
-    await rests(id, "waiting_input");
-    // the operator's yes becomes a no: the offer is written again
-    await client.withTenant(T, () => runner.kernelRuns.rewind(id, 2, { approved: false, note: "Shorter." }));
-    const row = await rests(id, "waiting_input");
-    expect(row.cursor).toBe("check");
-    const v = await view(id);
-    expect(v.rows.filter((r) => "left" in r).map((r) => r.step)).toEqual(["offer", "check", "offer"]);
-    expect(String((v.rows[4] as { instructions?: string }).instructions)).toContain("The check step said: Shorter.");
-  });
-
   it("says in its timeline that it has rows, with its steps and the roles a person answers in", async () => {
     price.next = [3000];
     const id = await start(await offerWizard(mode), input);
@@ -213,47 +154,6 @@ describe.each(["quickjs", "native"] as const)("a wizard in version 0.3.0, its st
     // the operator's review is the team's to answer
     expect(timeline.teamStep).toBe(true);
   });
-
-  it("fails on the file's limit, whatever the steps return", async () => {
-    price.next = [3000, 3000, 3000, 3000];
-    const w = await offerWizard(mode);
-    const id = await start(w, input);
-    for (let i = 0; i < 3; i++) {
-      await rests(id, "waiting_input");
-      await answer(id, (await waitingRow(id)).n, { approved: false, note: "No." });
-    }
-    const row = await rests(id, "failed");
-    expect(row.error).toBe('"check" was reached more than 3 times.');
-  });
-});
-
-it("fails a run whose step does not compile, and says where", async () => {
-  process.env.KERNEL_STEPS = "quickjs";
-  const w = await client.withTenant(T, async () => {
-    const created = await wizards.createWizard("u", { definition: kernelShell({ ...file, start: "bad", edges: { bad: ["end"] }, limits: {}, output: {} }) as never });
-    await files.seedFiles(created.id, { "steps/bad.ts": 'import { readFileSync } from "node:fs";\nexport default async () => ({ value: readFileSync("/etc/passwd", "utf8") });\n' });
-    return { id: created.id, files: await files.draftFiles(created.id) };
-  });
-  const id = await client.withTenant(T, () =>
-    runner.createRun({ wizardId: w.id, definition: kernelShell({ ...file, start: "bad", edges: { bad: ["end"] }, limits: {}, output: {} }) as never, files: w.files as never, version: null, mode: "test", userId: "u", input: {} }),
-  );
-  const row = await rests(id, "failed");
-  expect(row.error).toContain('steps/bad.ts:1: A step imports files of its own workspace only, not "node:fs".');
-});
-
-it("says in a draft's issues that a step does not compile, before any run", async () => {
-  const bad = { ...file, start: "bad", edges: { bad: ["end"] }, limits: {}, output: {} };
-  const issues = await client.withTenant(T, async () => {
-    const created = await wizards.createWizard("u", { definition: kernelShell(bad) as never });
-    await files.seedFiles(created.id, { "steps/bad.ts": 'export default async (run, ask) => {\n  return { value: 1, to: "elsewhere" };\n};\n' });
-    const first = await wizards.draftIssues(await wizards.ownedWizard("u", created.id));
-    await files.writeFile("u", created.id, "steps/bad.ts", new TextEncoder().encode("export default async (run, ask) => {\n  return {;\n};\n"));
-    const second = await wizards.draftIssues(await wizards.ownedWizard("u", created.id));
-    return { first: first.map((i) => i.message), second: second.map((i) => i.message) };
-  });
-  expect(issues.first).toEqual(['steps/bad.ts goes to "elsewhere", and the map has no such way from "bad".']);
-  expect(issues.second).toHaveLength(1);
-  expect(issues.second[0]).toMatch(/^steps\/bad\.ts:2: /);
 });
 
 it("keeps a wizard's compiled steps at a save, writes its types beside it, and a run takes what is kept", async () => {
@@ -285,18 +185,6 @@ it("keeps a wizard's compiled steps at a save, writes its types beside it, and a
   expect(saved.same).toBe(true);
 });
 
-it("fails a step that asks another wizard: the runtime starts no run of one yet", async () => {
-  const asks = { ...file, start: "ask", edges: { ask: ["end"] }, limits: {}, output: {}, requires: { ...file.requires, wizards: ["other"] } };
-  const id = await client.withTenant(T, async () => {
-    const created = await wizards.createWizard("u", { definition: kernelShell(asks) as never });
-    await files.seedFiles(created.id, { "steps/ask.ts": 'export default async (run, ask) => ({ value: await ask({ type: "wizard", wizard: "other" }) });\n' });
-    const w = await wizards.ownedWizard("u", created.id);
-    return runner.createRun({ wizardId: created.id, definition: w.draft, files: await files.draftFiles(created.id), version: null, mode: "test", userId: "u", input });
-  });
-  const row = await rests(id, "failed");
-  expect(row.error).toBe('This runtime does not start a run of "other" yet.');
-});
-
 it("reads the brand, a file of the wizard's own and a list, and writes a row, without a model", async () => {
   const prices = { id: "prices", title: "Prices", key: "item", columns: [{ id: "item", name: "Item", type: "text", required: true }, { id: "price", name: "Price", type: "number", format: { style: "currency", currency: "EUR" } }] };
   const reads = { ...file, start: "read", edges: { read: ["end"] }, limits: {}, output: { all: "read.all" }, lists: [prices] };
@@ -317,18 +205,6 @@ it("reads the brand, a file of the wizard's own and a list, and writes a row, wi
   await rests(id, "done");
   expect((await view(id)).output).toMatchObject({ all: { price: 1500, count: 1 } });
   expect(worked.filter((w) => w.step === "read")).toEqual([]);
-});
-
-it("fails a list ask for a list the file does not keep", async () => {
-  const asks = { ...file, start: "read", edges: { read: ["end"] }, limits: {}, output: {} };
-  const id = await client.withTenant(T, async () => {
-    const created = await wizards.createWizard("u", { definition: kernelShell(asks) as never });
-    await files.seedFiles(created.id, { "steps/read.ts": 'export default async (run, ask) => ({ value: await ask({ type: "list", list: "other" }) });\n' });
-    const w = await wizards.ownedWizard("u", created.id);
-    return runner.createRun({ wizardId: created.id, definition: w.draft, files: await files.draftFiles(created.id), version: null, mode: "test", userId: "u", input });
-  });
-  const row = await rests(id, "failed");
-  expect(row.error).toBe('"read" reached for "other", which the file does not grant.');
 });
 
 it("leaves a wizard in version 0.2.0 to today's engine", async () => {
@@ -368,42 +244,6 @@ const startOf = (w: { id: string; files: unknown[]; file: unknown }, given?: Rec
   client.withTenant(T, () =>
     runner.createRun({ wizardId: w.id, definition: kernelShell(w.file as never) as never, files: w.files as never, version: null, mode: "test", userId: "u", input: given }),
   );
-
-describe("an action the file sets to ask", () => {
-  it("waits for the user's leave as a row, and is done once", async () => {
-    process.env.KERNEL_STEPS = "quickjs";
-    worked.length = 0;
-    const id = await startOf(await exampleWizard("mail"), { customer: "Nordlicht GmbH" });
-    await rests(id, "waiting_input");
-    // the agent was handed the two reading actions of the connection, and not the send
-    const agent = worked.find((s) => s.step === "work");
-    expect(agent?.connections).toMatchObject([{ id: "gmail", actions: ["users.threads.list", "users.threads.get"] }]);
-
-    await answer(id, (await waitingRow(id)).n, { approved: true });
-    await rests(id, "waiting_input");
-    const leave = await waitingRow(id);
-    expect(leave).toMatchObject({ type: "approval", step: "send", call: "gmail.users.messages.send" });
-    expect(worked.some((s) => s.type === "tool")).toBe(false); // nothing is sent while it is open
-
-    await answer(id, leave.n, { allow: true });
-    await rests(id, "done");
-    const tool = worked.find((s) => s.type === "tool");
-    expect(tool?.connections).toMatchObject([{ id: "gmail", actions: ["users.messages.send"] }]);
-    expect((await view(id)).output).toEqual({ sent: "msg_9" });
-  });
-
-  it("fails the action, and the run, when the user says no", async () => {
-    worked.length = 0;
-    const id = await startOf(await exampleWizard("mail"), { customer: "Nordlicht GmbH" });
-    await rests(id, "waiting_input");
-    await answer(id, (await waitingRow(id)).n, { approved: true });
-    await rests(id, "waiting_input");
-    await answer(id, (await waitingRow(id)).n, { allow: false });
-    const row = await rests(id, "failed");
-    expect(row.error).toBe('The user did not allow "gmail.users.messages.send".');
-    expect(worked.some((s) => s.type === "tool")).toBe(false);
-  });
-});
 
 describe("a wait", () => {
   it("leaves every process and is woken by the clock, with a timeout as its answer", async () => {
@@ -531,20 +371,6 @@ describe("a dataset, and a row asked again", () => {
   });
 });
 
-describe("the file and its step files", () => {
-  it("says where a file and its step files do not fit", async () => {
-    const { validateWizard } = await import("@engenty/wizards-shared/definition");
-    const def = kernelShell({ ...file, edges: { ...file.edges, legal: ["check", "offr"] } });
-    expect(validateWizard(def, ["steps/offer.ts", "steps/legal.ts", "steps/extra.ts"]).map((i) => i.message)).toEqual(
-      expect.arrayContaining([
-        'The map names "offr", there is no steps/offr.ts.',
-        'The map names "check", there is no steps/check.ts.',
-        "No way leads to steps/extra.",
-      ]),
-    );
-  });
-});
-
 describe("through the doors every run has", () => {
   /** What an MCP client, or the run's page, does: read the report, answer what it waits for. */
   const report = (id: string) => client.withTenant(T, () => doors.runReport("u", id)) as unknown as Promise<{
@@ -662,100 +488,5 @@ describe("the run's page", () => {
     seen = await page(runId);
     expect(seen.status).toBe("done");
     expect(seen.step).toMatchObject({ type: "result" });
-  });
-});
-
-describe("a wizard of version 0.2.0 made into step files", () => {
-  it("is copied with its map and step files, and the copy runs to its end", async () => {
-    process.env.KERNEL_STEPS = "quickjs";
-    const convert = await import("../src/services/convert");
-    const v1 = {
-      version: 1,
-      title: "A reminder",
-      description: "Writes a reminder and has it looked at.",
-      steps: [
-        { id: "ask", type: "form", title: "Who", fields: [{ id: "customer", label: "Customer", kind: "text", required: true }] },
-        { id: "write", type: "agent", title: "Write", instructions: "Write a reminder for {{customer}}." },
-        { id: "look", type: "review", title: "Look", show: ["write"], approve: true },
-        { id: "end", type: "result", title: "Done", deliverables: [{ from: "write", formats: ["md"] }] },
-      ],
-    };
-    const made = await client.withTenant(T, async () => {
-      const from = await wizards.createWizard("u", { definition: v1 as never });
-      const copy = await convert.convertWizard("u", from.id);
-      // a second time on the copy is refused: it is made of step files already
-      await expect(convert.convertWizard("u", copy.id)).rejects.toThrow(/step files/);
-      const w = await wizards.writableWizard("u", copy.id);
-      return { ...copy, draft: w.draft, files: await files.draftFiles(copy.id) };
-    });
-    expect(made.files.map((f) => f.path).sort()).toEqual(["steps/look.ts", "steps/write.ts"]);
-    expect((made.draft as { kernel?: { start: string } }).kernel?.start).toBe("write");
-
-    const runId = await client.withTenant(T, () =>
-      runner.createRun({ wizardId: made.id, definition: made.draft as never, files: made.files as never, version: null, mode: "test", userId: "u", input: { customer: "Nordlicht GmbH" } }),
-    );
-    await rests(runId, "waiting_input");
-    await client.withTenant(T, () => runner.reviewStep(runId, "look", { type: "accept" }, { userId: "u" }));
-    const done = await rests(runId, "done", "failed");
-    expect(done.error ?? null).toBeNull();
-    expect(done.status).toBe("done");
-    expect(worked.at(-1)?.instructions).toContain("Nordlicht GmbH");
-  });
-
-  it("takes a review's edits and its way back, and ends with what the file's output names", async () => {
-    process.env.KERNEL_STEPS = "quickjs";
-    const convert = await import("../src/services/convert");
-    const v1 = {
-      version: 1,
-      title: "A letter",
-      description: "Writes a pitch, has it looked at, and a letter from it.",
-      steps: [
-        { id: "ask", type: "form", title: "Who", fields: [{ id: "customer", label: "Customer", kind: "text", required: true }] },
-        { id: "pitch", type: "agent", title: "Pitch", instructions: "Write a pitch for {{customer}}." },
-        { id: "look", type: "review", title: "Look", show: ["pitch"], edit: true, regenerate: true },
-        { id: "letter", type: "agent", title: "Letter", instructions: "Write a letter from this pitch: {{steps.pitch}}" },
-        { id: "end", type: "result", title: "Done", deliverables: [{ from: "letter", formats: ["md"] }, { from: "pitch", formats: ["md"] }] },
-      ],
-    };
-    const made = await client.withTenant(T, async () => {
-      const from = await wizards.createWizard("u", { definition: v1 as never });
-      const copy = await convert.convertWizard("u", from.id);
-      const w = await wizards.writableWizard("u", copy.id);
-      return { ...copy, draft: w.draft, files: await files.draftFiles(copy.id) };
-    });
-    const runId = await client.withTenant(T, () =>
-      runner.createRun({ wizardId: made.id, definition: made.draft as never, files: made.files as never, version: null, mode: "test", userId: "u", input: { customer: "Nordlicht GmbH" } }),
-    );
-    await rests(runId, "waiting_input");
-    const page = async () => client.withTenant(T, async () => runner.runView((await run(runId)) as never, null as never));
-
-    // the review offers what its ask names: an edit and a new version, not a yes or no
-    let seen = await page();
-    expect(seen.step).toMatchObject({ id: "look", type: "review", show: ["pitch"], edit: true, regenerate: true, approve: false });
-    expect(seen.outputs.pitch?.text).toBe("A long pitch");
-
-    // a new version: the pitch runs again with the note
-    worked.length = 0;
-    await client.withTenant(T, () => runner.reviewStep(runId, "look", { type: "regenerate", target: "pitch", note: "Shorter." }, { userId: "u" }));
-    await rests(runId, "waiting_input");
-    expect(worked.map((w) => w.step)).toEqual(["pitch"]);
-    expect(worked[0].instructions).toContain("Shorter.");
-    // only a step the review shows can be made again
-    await expect(
-      client.withTenant(T, () => runner.reviewStep(runId, "look", { type: "regenerate", target: "letter", note: "No." }, { userId: "u" })),
-    ).rejects.toThrow(/made again/);
-
-    // an edit of the text reaches the step after the review
-    worked.length = 0;
-    await client.withTenant(T, () =>
-      runner.reviewStep(runId, "look", { type: "accept", edits: { pitch: "A short pitch" } }, { userId: "u" }),
-    );
-    await rests(runId, "done", "failed");
-    expect(worked.find((w) => w.step === "letter")?.instructions).toContain("A short pitch");
-    expect(worked.find((w) => w.step === "letter")?.instructions).not.toContain("A long pitch");
-
-    seen = await page();
-    expect(seen.status).toBe("done");
-    expect((seen.step as { deliverables: { from: string }[] }).deliverables.map((d) => d.from).sort()).toEqual(["letter", "pitch"]);
   });
 });

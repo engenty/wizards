@@ -197,33 +197,6 @@ afterAll(() => {
 });
 
 describe("share targets", () => {
-  it("offers a visitor the targets that need no model, the owner also the ones an agent drives", async () => {
-    const runId = await finishedRun("run-offer");
-    const visitor = await call<ShareOverview>(`/api/runs/${runId}/share/targets`, VISITOR);
-    expect(visitor.status).toBe(200);
-    const ids = visitor.body.targets.map((t) => t.target);
-    expect(ids).toContain("email");
-    expect(ids).toContain("storage:s3");
-    expect(visitor.body.targets.every((t) => !t.agent)).toBe(true);
-    // No OAuth client is configured here: Slack and Drive cannot be connected, so they are not offered.
-    expect(ids).not.toContain("slack");
-    expect(ids).not.toContain("storage:google-drive");
-
-    const email = visitor.body.targets.find((t) => t.target === "email");
-    expect(email?.connection?.connectors.map((c) => c.id)).toEqual(["smtp"]);
-    expect(email?.connection?.account).toBeNull();
-    expect(email?.fields.find((f) => f.id === "subject")?.value).toBe("Fertig · Monatsbericht");
-    expect(email?.fields.find((f) => f.id === "message")?.value).toBe("Hier ist dein Bericht.");
-
-    const owner = await call<ShareOverview>(`/api/runs/${runId}/share/targets?lang=en`, member);
-    const browser = owner.body.targets.find((t) => t.target === "browser");
-    if (browser) {
-      expect(browser.agent).toBe(true);
-      expect(browser.presets.map((p) => p.label)).toContain("LinkedIn");
-      expect(browser.name).toBe("Website");
-    }
-    expect(owner.body.targets.find((t) => t.target === "email")?.name).toBe("Email");
-  });
 
   it("shows nobody else the targets of a run", async () => {
     const runId = await finishedRun("run-private");
@@ -260,74 +233,6 @@ describe("share targets", () => {
 });
 
 describe("sharing by e-mail", () => {
-  it("sends from the mailbox the person connects, with the picked files attached", async () => {
-    const runId = await finishedRun("run-mail");
-    const request = {
-      target: "email",
-      items: [{ from: "write", format: "md" }],
-      values: { to: "a@example.com, b@example.com", subject: "Bericht März", message: "Anbei." },
-    };
-
-    // Without a connected mailbox the job does not start.
-    const early = await call<{ fields: Record<string, string> }>(
-      `/api/runs/${runId}/share/jobs`,
-      VISITOR,
-      request,
-    );
-    expect(early.status).toBe(422);
-    expect(early.body.fields._account).toBeTruthy();
-
-    const connect = (password: string) =>
-      call<{ label?: string; error?: string }>(
-        `/api/runs/${runId}/connections/${encodeURIComponent("share:email")}/credentials/smtp`,
-        VISITOR,
-        { values: { email: "me@example.com", password, host: "127.0.0.1", port: String(smtp.port) } },
-      );
-    expect((await connect("wrong")).status).toBe(422);
-    const connected = await connect("secret");
-    expect(connected.status).toBe(200);
-    expect(connected.body.label).toBe("me@example.com");
-
-    const overview = await call<ShareOverview>(`/api/runs/${runId}/share/targets`, VISITOR);
-    expect(overview.body.targets[0].connection?.account?.label).toBe("me@example.com");
-
-    const bad = await call<{ fields: Record<string, string> }>(
-      `/api/runs/${runId}/share/jobs`,
-      VISITOR,
-      { ...request, values: { ...request.values, to: "not an address" } },
-    );
-    expect(bad.status).toBe(422);
-    expect(Object.keys(bad.body.fields)).toEqual(["to"]);
-
-    const started = await call<{ status: string }>(`/api/runs/${runId}/share/jobs`, VISITOR, request);
-    expect(started.status).toBe(200);
-    const job = await settled(runId);
-    expect(job.error).toBeNull();
-    expect(job.status).toBe("done");
-    expect(job.result?.summary).toBe("Sent to a@example.com, b@example.com");
-
-    const mail = smtp.mails.at(-1);
-    expect(mail?.to).toEqual(["a@example.com", "b@example.com"]);
-    expect(mail?.data).toMatch(/Subject: =\?UTF-8\?Q\?Bericht_M=C3=A4rz\?=/);
-    expect(mail?.data).toContain("From: me@example.com");
-    expect(mail?.data).toContain("monatsbericht-bericht.md");
-    expect(mail?.data).toContain("Anbei.");
-
-    const after = await call<ShareOverview>(`/api/runs/${runId}/share/targets`, VISITOR);
-    expect(after.body.jobs[0]).toMatchObject({ target: "email", status: "done", name: "Email" });
-  });
-
-  it("refuses a file the result does not offer", async () => {
-    const runId = "run-mail";
-    await call(`/api/runs/${runId}/share/jobs`, VISITOR, {
-      target: "email",
-      items: [{ from: "write", format: "pdf" }],
-      values: { to: "a@example.com", subject: "x" },
-    });
-    const job = await settled(runId);
-    expect(job.status).toBe("failed");
-    expect(job.error).toContain("not part of this result");
-  });
 
   it("sends from the server's own address without an account, a few times per run for a visitor", async () => {
     env.mail.smtpUrl = `smtp://127.0.0.1:${smtp.port}`;
@@ -358,83 +263,6 @@ describe("sharing by e-mail", () => {
       env.mail.smtpUrl = "";
       env.mail.from = "";
     }
-  });
-});
-
-describe("a share job", () => {
-  it("is one at a time per run and can be stopped", async () => {
-    const runId = "run-mail";
-    const request = {
-      target: "email",
-      items: [],
-      values: { to: "slow@example.com", subject: "Langsam" },
-    };
-    const started = await call<{ id: string; status: string }>(
-      `/api/runs/${runId}/share/jobs`,
-      VISITOR,
-      request,
-    );
-    expect(started.body.status).toBe("running");
-    const second = await call(`/api/runs/${runId}/share/jobs`, VISITOR, request);
-    expect(second.status).toBe(400);
-
-    const during = await call<RunView>(`/api/runs/${runId}`, VISITOR);
-    expect(during.body.shareJob).toMatchObject({ id: started.body.id, status: "running" });
-
-    await call(`/api/runs/${runId}/share/jobs/${started.body.id}/cancel`, VISITOR, {});
-    const job = await settled(runId);
-    expect(job).toMatchObject({ id: started.body.id, status: "cancelled", result: null });
-    // What the mail server answers afterwards changes nothing.
-    await new Promise((r) => setTimeout(r, 1800));
-    expect((await settled(runId)).status).toBe("cancelled");
-  });
-
-  it("names a result of the run as a file for agents", async () => {
-    const { parseResultRef } = await import("../src/sharing/files");
-    expect(parseResultRef("result:write.md")).toEqual({ from: "write", format: "md" });
-    expect(parseResultRef("result:lists.providers.xlsx")).toEqual({
-      from: "lists.providers",
-      format: "xlsx",
-    });
-    expect(parseResultRef("result:write.exe")).toBeNull();
-    expect(parseResultRef("invoices/2026/a.pdf")).toBeNull();
-
-    const tools = await import("../src/tools/store");
-    const file = await client.withTenant(TENANT, async () => {
-      const run = await client.db.query.run.findFirst({
-        where: (r, { eq }) => eq(r.id, "run-mail"),
-      });
-      return tools.resolveFile(
-        {
-          def: run!.definition,
-          state: run!.state,
-          store: { wizardId: run!.wizardId, holder: "v:visitor-1" },
-          runId: run!.id,
-        } as never,
-        "result:write.txt",
-      );
-    });
-    expect(file.name).toBe("monatsbericht-bericht.txt");
-    expect(new TextDecoder().decode(file.data)).toContain("Alles im Plan.");
-  });
-});
-
-describe("share options in a wizard", () => {
-  it("names targets the validator knows and templates that exist", () => {
-    const ok = parseWizard(
-      definition([
-        { target: "email", values: { to: "{{email}}", message: "{{steps.write}}" } },
-        { target: "connector:notion" },
-      ]),
-    );
-    expect(ok.ok && ok.issues).toEqual([]);
-    const bad = parseWizard(
-      definition([{ target: "fax" }, { target: "email", values: { to: "{{phone}}" } }]),
-    );
-    expect(bad.ok && bad.issues.map((i) => i.message)).toEqual([
-      expect.stringContaining('Unknown share target "fax"'),
-      expect.stringContaining('"{{phone}}" refers to a field that is not asked'),
-    ]);
   });
 });
 

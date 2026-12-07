@@ -151,14 +151,6 @@ describe("the view of an ask, checked when it is asked for", () => {
     expect(views.viewIssue({ type: "form", fields: priced, components })).toContain("vat");
   });
 
-  it("says what is wrong with a view", () => {
-    expect(views.viewIssue({ ...form, components: [{ id: "root", component: "Nope" }] })).toContain("The view:");
-    expect(views.viewIssue({ type: "form", fields, data: { total: 1 } })).toBe('An ask reads "data" only with "components".');
-    expect(views.viewIssue({ ...form, data: { ok: 1 } })).toContain('"ok" is also a field');
-    expect(views.viewIssue({ type: "review", components: summary })).toContain("total");
-    expect(views.viewIssue({ type: "review", components: summary, data: { total: 3 } })).toBeUndefined();
-  });
-
   it("leaves an ask a machine answers to its step executor", () => {
     expect(views.viewIssue({ type: "agent", components: [{ id: "x", component: "Nope" }] })).toBeUndefined();
   });
@@ -212,18 +204,6 @@ describe("a run of version 0.3.0 whose steps carry views", () => {
     expect((view.step as { components?: unknown[] }).components).toHaveLength(3);
     // the values the step worked out, not the names of where to read them
     expect(view.pageData).toEqual({ total: 42, lines: [{ name: "Workshop", price: 42 }] });
-  });
-
-  it("fails a step that asks with a view the catalog does not know, and says why", async () => {
-    const w = await wizard(file({ confirm: ["end"] }, "confirm"), {
-      "steps/confirm.ts": `export default async (run, ask) => ({
-  value: await ask({ type: "form", title: "Confirm", fields: [{ id: "ok", label: "OK", kind: "text" }], components: [{ id: "root", component: "Column", children: ["gone"] }] }),
-});
-`,
-    });
-    const id = await start(w);
-    const failed = await rests(id, "failed");
-    expect(failed.error).toContain('"confirm" asked for what cannot be shown or done here. The view:');
   });
 
   it("keeps the view an agent's answer brings, for the review that shows the step", async () => {

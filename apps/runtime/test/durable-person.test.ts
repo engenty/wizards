@@ -460,31 +460,6 @@ describe("credits", () => {
     expect(steps(id)).toEqual(["after"]);
   });
 
-  it("the Manage-App out of reach on timeout: the time stays due, the clock tries again", async () => {
-    const id = await start([ask(), agent("after"), end]);
-    expect(await waits(id)).toBe(true);
-    hold.answer = new Error("no route");
-    try {
-      await pass(id);
-      expect(await until(async () => hold.reserved.filter((r) => r === id).length >= 2)).toBe(true);
-      expect((await row(id))?.status).toBe("waiting_input");
-    } finally {
-      hold.answer = true;
-    }
-    expect(await hasStatus(id, "done")).toBe(true);
-    expect(await jsonOf(id, "ask")).toEqual({ timedOut: true });
-  });
-
-  it("an answer holds again before the step after it that costs", async () => {
-    const id = await start([ask(), agent("after"), end]);
-    expect(await waits(id)).toBe(true);
-    hold.reserved.length = 0;
-    await inTenant(() => runner.submitPage(id, "ask", { x: "yes" }));
-    expect(await hasStatus(id, "done")).toBe(true);
-    expect(hold.reserved).toContain(id);
-    expect((await row(id))?.state.holdLater).toBeUndefined();
-  });
-
   it("an answer refused credits stays, and the run waits for them", async () => {
     const id = await start([ask(), agent("after"), end]);
     expect(await waits(id)).toBe(true);

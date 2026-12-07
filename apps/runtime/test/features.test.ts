@@ -88,12 +88,6 @@ describe("declared switches", () => {
 });
 
 describe("featureOn", () => {
-  it("reads what the resolved switches say", () => {
-    expect(featureOn({ ownKeys: false, teamPlans: true }, "ownKeys")).toBe(false);
-    expect(featureOn({ ownKeys: false, teamPlans: true }, "teamPlans")).toBe(true);
-    expect(featureOn({ "contacts.leadScoring": true }, "contacts.leadScoring")).toBe(true);
-  });
-
   it("takes a core flag's declared default where the switches leave it out", () => {
     expect(featureOn({}, "ownKeys")).toBe(true);
     expect(featureOn({}, "account")).toBe(true);

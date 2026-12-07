@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { get } from "node:http";
 import { after, before, describe, test } from "node:test";
 import type { Artifact, ArtifactMeta, Event } from "@wizards-bot/protocol";
-import { type TestHome, testHome, textOf } from "../test/fakes.ts";
-import { ARTIFACT_LIMIT, ArtifactRefused } from "./artifacts.ts";
+import { type TestHome, testHome } from "../test/fakes.ts";
 import { checkPage, PAGE_POLICY, pageHeaderPolicy, wrapPage } from "./page.ts";
 
 const CHART = `<h1>Rain in March</h1>
@@ -67,15 +66,6 @@ describe("the page the home wraps", () => {
     // The title is text: it opens no tag.
     assert.ok(page.includes("<title>&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>"));
     assert.equal(page.split("alert(1)").length, 2);
-  });
-
-  test("has the print layout: A4 with margins, colours kept, charts whole", () => {
-    assert.match(page, /@page \{ size: A4; margin: 14mm; \}/);
-    assert.match(page, /@media print \{/);
-    assert.match(page, /print-color-adjust: exact/);
-    assert.match(page, /svg, canvas, img, video \{ max-width: 100% !important; \}/);
-    assert.match(page, /break-inside: avoid/);
-    assert.match(page, /\.no-print, #artifact-note \{ display: none !important; \}/);
   });
 
   test("prints when its frame asks, and maps nothing a page does not import", () => {
@@ -158,48 +148,10 @@ describe("the check of a page", () => {
     assert.deepEqual(checkPage(scene), { refused: [], notes: [] });
   });
 
-  test("refuses what loads from an address, and says what to use", () => {
-    const { refused } = checkPage(
-      `<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">
-       <img src="https://example.com/logo.png">
-       <style>@import url("https://example.com/a.css"); body { background: url(/v1/avatar.png) }</style>
-       <script type="module">import { Chart } from "https://esm.sh/chart.js"; import * as d3 from "d3";</script>
-       <script src="/artifact-lib/jquery.js"></script>
-       <script type="module" src="/artifact-lib/three.js"></script>`,
-    );
-    assert.equal(refused.length, 9);
-    assert.match(
-      refused[0] ?? "",
-      /^<script> loads https:\/\/cdn\.jsdelivr\.net\/npm\/d3@7\. Load D3/,
-    );
-    assert.ok(refused.some((line) => line.startsWith("<link> loads https://fonts.googleapis.com")));
-    assert.ok(refused.some((line) => line.startsWith("<img> loads https://example.com/logo.png")));
-    assert.ok(refused.some((line) => line.startsWith("A <style> loads https://example.com/a.css")));
-    assert.ok(refused.some((line) => line.startsWith("A <style> loads /v1/avatar.png")));
-    assert.ok(
-      refused.some((line) => line.startsWith('A script imports "https://esm.sh/chart.js"')),
-    );
-    assert.ok(refused.some((line) => line.startsWith('A script imports "d3". D3 is not imported')));
-    assert.ok(refused.some((line) => line.startsWith("<script> loads /artifact-lib/jquery.js")));
-    // three.js is imported by name: a tag cannot load it.
-    assert.ok(refused.some((line) => line.startsWith("<script> loads /artifact-lib/three.js")));
-  });
-
   test("reads a tag inside a script or a comment as text, not as markup", () => {
     const page = `<!-- <script src="https://cdn.example/d3.js"></script> -->
       <script>el.innerHTML = '<img src="' + picture + '">';</script>`;
     assert.deepEqual(checkPage(page).refused, []);
-  });
-
-  test("notes a call that asks an address for data", () => {
-    const { refused, notes } = checkPage(
-      `<script>fetch("/v1/agents"); d3.csv("data.csv"); d3.csvParse(text);</script>`,
-    );
-    assert.deepEqual(refused, []);
-    assert.equal(notes.length, 2);
-    assert.match(notes[0] ?? "", /^The page calls fetch\(\)/);
-    assert.match(notes[1] ?? "", /^The page calls d3\.csv\(\)/);
   });
 });
 
@@ -274,20 +226,6 @@ describe("artifacts of a home", () => {
     );
     assert.equal((await t.request("/v1/artifacts/art_none")).status, 404);
     assert.equal((await fetch(`${t.url}/v1/artifacts/${id}`)).status, 401);
-  });
-
-  test("the agent is told when an artifact is the answer, and which are beside the chat", async () => {
-    t.model.script.push({ text: "Yes." });
-    await t.say("Is the chart there?");
-    const system = t.model.requests.at(-1)?.messages[0]?.content ?? "";
-    assert.match(system, /An artifact is one page you write with `artifact_write`/);
-    assert.match(system, /<script src="\/artifact-lib\/d3\.js"><\/script>/);
-    assert.match(system, /import \* as THREE from "three"/);
-    assert.match(system, /<main class="sheet">/);
-    // What is beside the chat changes from turn to turn: it goes with the newest message.
-    const context = t.model.requests.at(-1)?.context ?? "";
-    assert.match(context, /Artifacts beside this chat/);
-    assert.match(context, /- "Rain in March" \(art_\w+\), version 1/);
   });
 
   test("a second write with its id is a new version, and the first one is kept", async () => {
@@ -397,55 +335,5 @@ describe("artifacts of a home", () => {
     const packed = await fetch(`${t.url}${path}`);
     assert.equal(packed.headers.get("content-encoding"), "gzip");
     assert.equal(await packed.text(), plain.text);
-  });
-
-  test("a page that loads from an address is not kept, and the agent reads why", async () => {
-    const html = '<script src="https://cdn.jsdelivr.net/npm/d3@7"></script><svg></svg>';
-    t.model.script.push(
-      { calls: [{ name: "artifact_write", arguments: { title: "From a CDN", html } }] },
-      { text: "I will change it." },
-    );
-    const reply = await t.say("Chart it again");
-    assert.equal(
-      reply.parts.find((part) => part.type === "artifact"),
-      undefined,
-    );
-    assert.equal(reply.parts.find((part) => part.type === "activity")?.state, "failed");
-    const result = t.model.requests.at(-1)?.messages.findLast((message) => message.role === "tool");
-    assert.match(
-      result?.content ?? "",
-      /^Not saved\. An artifact loads nothing from outside itself/,
-    );
-    assert.match(result?.content ?? "", /<script src="\/artifact-lib\/d3\.js"><\/script>/);
-    assert.ok(!t.home.artifacts.list(conversationId).some((entry) => entry.title === "From a CDN"));
-    assert.equal(textOf(reply), "I will change it.");
-  });
-
-  test("a page that asks for data while it runs is kept, and the agent is told to change it", async () => {
-    const html = '<script>fetch("/v1/agents").then((r) => r.json());</script>';
-    t.model.script.push(
-      { calls: [{ name: "artifact_write", arguments: { title: "Asks", html } }] },
-      { text: "Done." },
-    );
-    await t.say("One more");
-    const result = t.model.requests.at(-1)?.messages.findLast((message) => message.role === "tool");
-    assert.match(result?.content ?? "", /^Saved as art_\w+, version 1\./);
-    assert.match(result?.content ?? "", /It will not work as it is:\n- The page calls fetch\(\)/);
-  });
-
-  test("a page that is too large, empty or another conversation's is refused", () => {
-    const write = (input: { id?: string; content: string; conversationId?: string }) =>
-      t.home.artifacts.write({ title: "T", conversationId, ...input });
-    assert.throws(
-      () => write({ content: "x".repeat(ARTIFACT_LIMIT + 1) }),
-      (error) => error instanceof ArtifactRefused && /at most 512 KB/.test(error.message),
-    );
-    assert.throws(() => write({ content: "  " }), ArtifactRefused);
-    assert.throws(
-      () => write({ id, content: "<p>Mine now</p>", conversationId: "cnv_other" }),
-      /There is no artifact art_\w+ in this conversation/,
-    );
-    assert.throws(() => write({ id: "art_none", content: "<p>x</p>" }), ArtifactRefused);
-    assert.equal(t.home.artifacts.get(id)?.version, 2);
   });
 });

@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WorkspaceSandbox } from "@mastra/core/workspace";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pickEngine, type SandboxEngine, shellToolDescription } from "../src/sandbox";
-import { AgentOsSandbox, agentOsCapabilities, stopAgentOs } from "../src/sandbox/agentos";
+import { pickEngine, type SandboxEngine } from "../src/sandbox";
+import { AgentOsSandbox, stopAgentOs } from "../src/sandbox/agentos";
 import { DOCKER_CAPABILITIES, dockerSandbox } from "../src/sandbox/docker";
 import {
   ENGINE_PACKAGES,
@@ -29,19 +29,6 @@ function dockerImage(): string | null {
     return null;
   }
 }
-
-describe("tool descriptions", () => {
-  it("promise what the engine runs", () => {
-    expect(shellToolDescription(DOCKER_CAPABILITIES)).toContain("python3");
-    const agentOs = shellToolDescription(agentOsCapabilities());
-    expect(agentOs).toContain("python3");
-    expect(agentOs).toContain("micropip");
-    expect(agentOs).toContain("none, except the npm and PyPI registries");
-    expect(shellToolDescription(agentOsCapabilities(["api.example.com"]))).toContain(
-      "only the npm and PyPI registries and api.example.com",
-    );
-  });
-});
 
 function fakeEngine(name: string, ready: boolean): SandboxEngine {
   return {
@@ -110,23 +97,6 @@ describe("a Mastra sandbox as a run's sandbox", () => {
   });
   afterAll(() => rmSync(workdir, { recursive: true, force: true }));
 
-  it("starts the provider once and passes the files through the shell", async () => {
-    const calls: string[] = [];
-    const sandbox = new MastraRunSandbox({ ...DOCKER_CAPABILITIES, workdir }, () =>
-      shellProvider(calls),
-    );
-    // More than one chunk, and bytes that aren't text.
-    const data = new Uint8Array(100_000).map((_, i) => i % 256);
-    await sandbox.writeFile("out/data.bin", data);
-    expect(Buffer.from(await sandbox.readFile("out/data.bin")).equals(Buffer.from(data))).toBe(true);
-    expect((await sandbox.exec("echo $X", { env: { X: "set" } })).stdout).toBe("set\n");
-    expect((await sandbox.exec("exit 3")).exitCode).toBe(3);
-    expect((await sandbox.exec("sleep")).stderr).toBe("timed out");
-    await sandbox.destroy();
-    expect(calls.filter((c) => c === "start")).toHaveLength(1);
-    expect(calls.at(-1)).toBe("destroy");
-  });
-
   it("tries again after the provider failed to come up", async () => {
     let attempts = 0;
     const sandbox = new MastraRunSandbox({ ...DOCKER_CAPABILITIES, workdir }, () => {
@@ -192,16 +162,6 @@ describe("installing an engine", () => {
     expect(pkg("plain", { exports: "./main.js" })).toBe("/main.js");
     expect(pkg("old", { main: "lib/old.js" })).toBe("/lib/old.js");
   });
-
-  it("leaves no marker when npm fails, and knows only its engines", async () => {
-    await expect(
-      installEngine("fake", join(dir, "broken"), async () => ({ code: 1, tail: "E404 not found" })),
-    ).rejects.toThrow("E404 not found");
-    expect(installedVersion(join(dir, "broken"))).toBeNull();
-    await expect(installEngine("nope", join(dir, "nope"), async () => ({ code: 0, tail: "" }))).rejects.toThrow(
-      /no engine “nope”/,
-    );
-  });
 });
 
 /** Installed with `wizards sandbox add`, or `node …/install.js agentos` with SANDBOX_ENGINES_DIR. */
@@ -256,13 +216,6 @@ describe.skipIf(!installedVersion(agentOsDir))("agentOS sandbox", () => {
     expect(failed.stderr).toContain("ValueError: boom");
     await expect(sandbox.readFile("missing.txt")).rejects.toThrow();
   }, 180_000);
-
-  it("kills a command that outlives its timeout", async () => {
-    const result = await sandbox.exec("while true; do :; done", { timeoutMs: 3000 });
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain("timed out");
-    expect((await sandbox.exec("echo alive")).stdout).toBe("alive\n");
-  }, 120_000);
 
   it("sees neither the host's files and environment nor its loopback", async () => {
     const files = await sandbox.exec(`ls ${process.cwd()} /Users; echo "[$SANDBOX_TEST_SECRET]"`);

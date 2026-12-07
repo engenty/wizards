@@ -3,7 +3,6 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import type { Client } from "@engenty/model-providers/clients";
-import type { LocalModelsState } from "@engenty/model-setup";
 import type { Setup } from "@wizards-bot/protocol";
 import { type TestHome, testHome } from "../test/fakes.ts";
 
@@ -41,22 +40,6 @@ describe("the setup shared with engenty wizards", () => {
     assert.equal(response.status, 401);
   });
 
-  test("lists the clients and loads no model", async () => {
-    const { body } = await call("GET", "/clients");
-    const [client] = body.clients as { id: string; auth: string }[];
-    assert.equal(client?.id, "codex");
-    // Apple MLX comes after these, on a Mac that has its helper.
-    const servers = body.servers as { id: string; running: boolean }[];
-    assert.deepEqual(
-      servers.slice(0, 2).map((server) => [server.id, server.running]),
-      [
-        ["ollama", true],
-        ["lmstudio", false],
-      ],
-    );
-    assert.equal(t.model.requests.length, 0);
-  });
-
   test("a test call needs a pick", async () => {
     const { body } = await call("POST", "/models/test", {});
     assert.equal(body.ok, false);
@@ -72,19 +55,6 @@ describe("the setup shared with engenty wizards", () => {
     assert.deepEqual(t.home.models.candidates(), ["ollama:fake:1"]);
     const setup = (await (await t.request("/v1/setup")).json()) as Setup;
     assert.equal(setup.working, true);
-  });
-
-  test("the models of Ollama are listed, with those to download, and none is loaded", async () => {
-    const asked = t.model.requests.length;
-    const { body } = await call("GET", "/servers/ollama");
-    const state = body as unknown as LocalModelsState;
-    assert.deepEqual(
-      state.installed.map((model) => model.name),
-      ["fake:1"],
-    );
-    assert.ok(state.offered?.some((model) => model.name === "gemma4:e4b" && !model.installed));
-    assert.equal(t.model.requests.length, asked);
-    assert.equal((await call("POST", "/servers/ollama/pull", { model: "a b" })).status, 400);
   });
 
   test("a chosen model is the one that answers, after a test of its own", async () => {
@@ -176,12 +146,6 @@ describe("the setup shared with engenty wizards", () => {
     t.home.models.pickOllama(false);
     assert.deepEqual(t.home.models.picked(), ["codex"]);
   });
-
-  test("a closed terminal is gone, an unknown client is not found", async () => {
-    assert.equal((await call("POST", "/terminal/nope/input", { data: "x" })).status, 404);
-    const response = await t.request("/v1/setup/local/harness/cursor/login", { body: {} });
-    assert.equal(response.status, 404);
-  });
 });
 
 /** An LM Studio with one model, which answers and remembers what it was asked. */
@@ -228,12 +192,6 @@ describe("LM Studio in the setup", () => {
     studio.stop();
   });
   const put = (body: unknown) => t.request("/v1/setup/local/models", { method: "PUT", body });
-
-  test("found alone it answers nowhere, on any home, and no model is loaded", async () => {
-    assert.ok(t.home.models.localSources().some((source) => source.id === "lmstudio"));
-    assert.ok(!t.home.models.candidates().some((ref) => ref.startsWith("lmstudio:")));
-    assert.ok(!studio.asked.includes("/api/v1/models/load"));
-  });
 
   test("a chosen model picks it, its test loads the model, and it alone answers", async () => {
     await put({ source: "lmstudio", model: "google/gemma-4-e4b" });

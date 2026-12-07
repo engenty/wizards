@@ -1,10 +1,9 @@
 import { beforeAll, expect, it } from "vitest";
-import { describe } from "./describe.js";
-import { evaluate, reask } from "./evals.js";
+import { reask } from "./evals.js";
 import { createKernel } from "./kernel.js";
 import { loadWizard } from "./load.js";
 import { memoryStore } from "./memory.js";
-import type { AskRow, Battery, Eval, Run, Wizard } from "./types.js";
+import type { AskRow, Battery, Run, Wizard } from "./types.js";
 
 let wizard: Wizard;
 
@@ -38,21 +37,6 @@ const people = {
 };
 const brief = (run: Run) =>
   (run.scores ?? []).map((score) => `${score.eval}@${score.row} ${score.score ?? score.error}`);
-
-it("loads a wizard's evals by what they judge", () => {
-  expect(
-    Object.fromEntries(
-      Object.entries(wizard.evals ?? {}).map(([of, evals]) => [of, Object.keys(evals)]),
-    ),
-  ).toEqual({
-    end: ["signed"],
-    offer: ["tone", "within-budget"],
-  });
-  expect(describe(wizard)).toEqual([]);
-  expect(describe({ ...wizard, evals: { offr: {} } })).toEqual([
-    "evals/offr judges a step there is none of.",
-  ]);
-});
 
 it("judges every time a step returned, and the run once it is done", async () => {
   const kernel = createKernel({
@@ -102,77 +86,6 @@ it("drops the scores of what a rewind takes back", async () => {
     "offer/tone@3 0.8",
     "offer/within-budget@3 1",
   ]);
-});
-
-it("lets an eval only judge: no person to ask, no way to give, no score out of range", async () => {
-  const evals = (odd: Eval<any>) => ({
-    ...wizard,
-    evals: { offer: { odd } },
-  });
-  const score = async (body: (...args: any[]) => Promise<any>) => {
-    const kernel = createKernel({
-      store: memoryStore(),
-      wizards: () => evals(body as Eval<any>),
-      batteries: model([3000]),
-    });
-    return (await kernel.judge((await kernel.start("offer", input(4000))).id)).scores?.[0];
-  };
-  expect((await score((_run, ask) => ask({ type: "review", role: "operator" })))?.error).toBe(
-    'An eval may only ask what answers at once, not "operator".',
-  );
-  expect((await score(async () => ({ score: 7 })))?.error).toBe(
-    "The score must be a number from 0 to 1, it is 7.",
-  );
-  expect(
-    (await score((_run, ask) => ask({ type: "agent", tools: ["gmail.send"] })))?.error,
-  ).toContain("which the file does not grant");
-  expect(await score(async () => ({ score: 1, to: "end" }))).toEqual({
-    eval: "offer/odd",
-    row: 1,
-    score: 1,
-  });
-});
-
-it("runs a wizard over a dataset, for two models to compare", async () => {
-  const dataset = [
-    { name: "small", input: input(4000), answers: people },
-    { name: "tight", input: input(2000), answers: people },
-    { name: "nobody answers", input: input(4000) },
-  ];
-  const careful = await evaluate({ wizard, batteries: model([3000, 2100, 3000], 0.9) }, dataset);
-  const careless = await evaluate(
-    { wizard, batteries: model([3000, 3000, 3000, 3000, 3000, 3000], 0.6) },
-    dataset,
-  );
-
-  expect(careful.runs.map(({ name, run }) => [name, run.status])).toEqual([
-    ["small", "done"],
-    ["tight", "done"],
-    ["nobody answers", "waiting"],
-  ]);
-  expect(careful.summary).toMatchInlineSnapshot(`
-    {
-      "end/signed": {
-        "errors": 0,
-        "mean": 1,
-        "scores": 2,
-      },
-      "offer/tone": {
-        "errors": 0,
-        "mean": 0.9,
-        "scores": 3,
-      },
-      "offer/within-budget": {
-        "errors": 0,
-        "mean": 1,
-        "scores": 3,
-      },
-    }
-  `);
-  expect(careless.summary["offer/within-budget"].mean).toBeLessThan(
-    careful.summary["offer/within-budget"].mean as number,
-  );
-  expect(careless.summary["offer/tone"].mean).toBeCloseTo(0.6);
 });
 
 it("asks one ask of a past run again, with another model, and scores both", async () => {

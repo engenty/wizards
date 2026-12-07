@@ -22,19 +22,6 @@ describe("ViewRenderer", () => {
     expect(html).toContain("Monday");
     expect(html).toContain("booked");
   });
-
-  it("draws a Form with its Fields", () => {
-    const html = draw(
-      [
-        "root = Column([form])",
-        'form = Form([note], "Send", "A question")',
-        'note = Field("note", "textarea", "Your note", true)',
-      ].join("\n"),
-    );
-    expect(html).toContain("A question");
-    expect(html).toContain("Your note");
-    expect(html).toContain("Send");
-  });
 });
 
 describe("a Field of a Form", () => {

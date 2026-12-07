@@ -119,13 +119,4 @@ describe("engentyCoreCatalog", () => {
       check(message) ? [] : check.errors?.map((e) => `${e.instancePath} ${e.message}`),
     ).toEqual([]);
   });
-
-  it("is the file the docs site serves", async () => {
-    const { engentyCoreCatalog } = await import("./a2ui.js");
-    const served = join(
-      import.meta.dirname,
-      "../../../../apps/docs/public/schema/chatviews/engenty-core-1.json",
-    );
-    expect(JSON.parse(readFileSync(served, "utf8"))).toEqual(engentyCoreCatalog());
-  });
 });

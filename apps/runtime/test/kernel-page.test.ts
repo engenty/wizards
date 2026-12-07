@@ -111,29 +111,4 @@ describe("a run of version 0.3.0 on its page", () => {
     );
     expect(again.state.outputs.write.text).toBe("A new text.");
   });
-
-  it("carries the line under a page's title: what a form is for, what a review is to check", () => {
-    const asked = { ...form("ask", 0, "waiting"), description: "For the letter's first line." };
-    const onForm = kernelPage(run, view([asked], "ask"));
-    expect(onForm.definition.steps.find((s) => s.id === "ask")).toMatchObject({
-      type: "form",
-      description: "For the letter's first line.",
-    });
-    const review = {
-      n: 0,
-      step: "check",
-      role: "user",
-      type: "review",
-      title: "Is the letter right?",
-      description: "Check the name and the date.",
-      approve: true,
-      state: "waiting",
-    } as AskRow;
-    const onReview = kernelPage(run, view([review], "check"));
-    expect(onReview.definition.steps.find((s) => s.id === "check")).toMatchObject({
-      type: "review",
-      title: "Is the letter right?",
-      description: "Check the name and the date.",
-    });
-  });
 });

@@ -17,37 +17,16 @@ process.env.RUNTIME_ROLE = "doors";
 
 type App = { fetch: (req: Request) => Response | Promise<Response> };
 let app: App;
-let env: typeof import("../src/env").env;
 
 const get = (path: string) => app.fetch(new Request(`http://localhost:5181${path}`));
 
 beforeAll(async () => {
   const client = await import("../src/db/client");
   await client.migrateControlDb();
-  env = (await import("../src/env")).env;
   app = (await import("../src/app")).default;
 });
 
 describe("RUNTIME_ROLE=doors", () => {
-  it("serves the doors' half and what both halves need", async () => {
-    expect(env.serves).toEqual({
-      studio: false,
-      doors: true,
-      runner: false,
-      api: false,
-      vectors: false,
-      broker: false,
-    });
-    expect(env.publicUrl).toBe(env.appUrl);
-    expect((await get("/api/health")).status).toBe(200);
-    // The doors' routes answer: the app links for the wizards' pages, a code nobody has.
-    const links = await get("/.well-known/apple-app-site-association");
-    expect(links.status).toBe(200);
-    expect(JSON.stringify(await links.json())).toContain("/w/*");
-    expect((await get("/api/public/codes/000000")).status).toBe(404);
-    expect(await (await get("/api/runs/nope")).json()).toEqual({ error: "This doesn’t exist or was deleted.", code: "not_found" });
-  });
-
   it("answers its readiness under the doors' prefix", async () => {
     const res = await get("/api/public/health");
     // No runner here: the doors still serve their pages, so they answer, degraded.

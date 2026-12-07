@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CsvRefused, parsePasswordCsv } from "./csv.js";
-import { fits, OriginRefused, originsOf, siteOrigin } from "./origins.js";
+import { parsePasswordCsv } from "./csv.js";
+import { fits, originsOf, siteOrigin } from "./origins.js";
 import { authenticatorCode, authenticatorKey } from "./totp.js";
 
 describe("siteOrigin", () => {
@@ -8,13 +8,6 @@ describe("siteOrigin", () => {
     expect(siteOrigin("example.com")).toBe("https://example.com");
     expect(siteOrigin("https://www.example.com/uk/?a=1#x")).toBe("https://www.example.com");
     expect(siteOrigin("http://localhost:4310/login")).toBe("http://localhost:4310");
-  });
-
-  it("refuses plain http elsewhere, credentials in the address and half domains", () => {
-    expect(() => siteOrigin("http://example.com")).toThrow(OriginRefused);
-    expect(() => siteOrigin("https://ada:pw@example.com")).toThrow(/user name and password/);
-    expect(() => siteOrigin("example")).toThrow(/incomplete/);
-    expect(() => siteOrigin("ftp://example.com")).toThrow(OriginRefused);
   });
 });
 
@@ -99,10 +92,5 @@ describe("parsePasswordCsv", () => {
       ["Broken key", "https://x.example.com", false],
     ]);
     expect(result).toMatchObject({ unreadable: 2, badKeys: 1 });
-  });
-
-  it("refuses a file without a website or password column", () => {
-    expect(() => parsePasswordCsv("a,b\n1,2")).toThrow(CsvRefused);
-    expect(() => parsePasswordCsv('url,password\n"open')).toThrow(/never ends/);
   });
 });

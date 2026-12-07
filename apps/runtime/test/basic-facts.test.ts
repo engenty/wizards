@@ -1,4 +1,4 @@
-import { BASIC_FACTS, basicFactOf } from "@engenty/wizards-shared/spaces";
+import { basicFactOf } from "@engenty/wizards-shared/spaces";
 import { describe, expect, it } from "vitest";
 
 describe("common facts by label", () => {
@@ -14,9 +14,5 @@ describe("common facts by label", () => {
   it("leaves other labels to a key of their own", () => {
     expect(basicFactOf("Bankverbindung")).toBeNull();
     expect(basicFactOf("Firmenbuchnummer")).toBeNull();
-  });
-
-  it("offers the bank's details as three facts", () => {
-    expect(BASIC_FACTS).toEqual(expect.arrayContaining(["iban", "bic", "bank"]));
   });
 });

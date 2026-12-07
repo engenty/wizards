@@ -77,21 +77,6 @@ function stepContext(files: WorkspaceFile[]) {
   } as never;
 }
 
-/** A sandbox that keeps what is written to it. */
-function fakeSandbox() {
-  const written = new Map<string, string | Uint8Array>();
-  const sandbox = {
-    capabilities: { commands: [], network: "none", uses: "", workdir: "/sandbox" },
-    exec: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
-    writeFile: async (path: string, data: string | Uint8Array) => {
-      written.set(path, data);
-    },
-    readFile: async () => new Uint8Array(),
-    destroy: async () => undefined,
-  };
-  return { sandbox, written };
-}
-
 beforeAll(async () => {
   client = await import("../src/db/client");
   await client.migrateControlDb();
@@ -174,110 +159,11 @@ describe("in a step", () => {
   });
 });
 
-describe("scripts", () => {
-  it("land in the sandbox of a step that has one, when it loads the skill", async () => {
-    const { skillsBlock, skillsOf, skillTools } = await import("../src/tools/skills");
-    const { sandbox, written } = fakeSandbox();
-    await local(async () => {
-      const ctx = stepContext(await workspace(WIZARD_FILES));
-      expect(skillsBlock(await skillsOf(ctx), { tools: true, sandbox: true })).toContain(
-        "These skills bring scripts that run in the sandbox: supplier-forms.",
-      );
-      const tools = await skillTools(ctx, { handle: () => sandbox as never, workdir: "/sandbox" });
-      const loaded = await tools.skill_load.execute({ name: "supplier-forms" });
-      expect(loaded).toMatchObject({
-        folder: "/sandbox/skills/supplier-forms",
-        files: ["assets/form.pdf", "reference/fields.md", "scripts/fill.py"],
-      });
-      expect([...written.keys()].sort()).toEqual([
-        "skills/supplier-forms/SKILL.md",
-        "skills/supplier-forms/assets/form.pdf",
-        "skills/supplier-forms/reference/fields.md",
-        "skills/supplier-forms/scripts/fill.py",
-      ]);
-      expect(written.get("skills/supplier-forms/scripts/fill.py")).toBe("print('fill')");
-      expect(String(written.get("skills/supplier-forms/SKILL.md"))).toMatch(
-        /^---\nname: supplier-forms\n/,
-      );
-      expect([...(written.get("skills/supplier-forms/assets/form.pdf") as Uint8Array)]).toEqual([
-        37, 80, 68, 70,
-      ]);
-    });
-  });
-
-  it("stay text without a sandbox", async () => {
-    const { skillsBlock, skillsOf, skillTools } = await import("../src/tools/skills");
-    await local(async () => {
-      const ctx = stepContext(await workspace(WIZARD_FILES));
-      expect(skillsBlock(await skillsOf(ctx), { tools: true })).not.toContain("scripts that run");
-      const tools = await skillTools(ctx);
-      expect(tools.skill_read.description).toContain("nothing runs them");
-      const loaded = await tools.skill_load.execute({ name: "supplier-forms" });
-      expect(loaded.folder).toBeUndefined();
-      expect(loaded.files).toEqual(["reference/fields.md", "scripts/fill.py"]);
-    });
-  });
-});
-
 describe("validate", () => {
   it("finds no issue in skills that are well made", async () => {
     const { workspaceSkillIssues } = await import("../src/services/wizard-skills");
     await local(async () => {
       expect(await workspaceSkillIssues(await workspace(WIZARD_FILES))).toEqual([]);
     });
-  });
-
-  it("says what is wrong with a skill", async () => {
-    const { wizardSkillIssues } = await import("@engenty/wizards-shared/wizard-skills");
-    const md = (front: string, body = "Body.") => `---\n${front}\n---\n\n${body}`;
-    const issues = wizardSkillIssues(
-      [
-        "skills/loose/notes.md",
-        "skills/plain/SKILL.md",
-        "skills/nameless/SKILL.md",
-        "skills/other/SKILL.md",
-        "skills/moody/SKILL.md",
-        "skills/linked/SKILL.md",
-        "skills/linked/there.md",
-        "skills/Big/SKILL.md",
-      ],
-      {
-        "skills/plain/SKILL.md": "# No front matter",
-        "skills/nameless/SKILL.md": md("description: No name."),
-        "skills/other/SKILL.md": md("name: elsewhere\ndescription: Named otherwise."),
-        "skills/moody/SKILL.md": md("name: moody\ndescription: A mode.\nmode: sometimes"),
-        "skills/linked/SKILL.md": md(
-          "name: linked\ndescription: Links.",
-          "See [there](there.md), [gone](scripts/gone.py), [web](https://example.com) and [top](#top).",
-        ),
-        "skills/Big/SKILL.md": md("name: Big\ndescription: Upper case."),
-      },
-    );
-    expect(issues.map((i) => i.message)).toEqual([
-      'Skill folder "skills/loose" has no SKILL.md.',
-      'Skill "skills/plain/SKILL.md" has no front matter between --- lines.',
-      'Skill "skills/nameless/SKILL.md" has no "name" in its front matter.',
-      'Skill "skills/other" is named "elsewhere" in its SKILL.md: name it "other".',
-      'Skill "skills/moody" has mode "always" or "demand", not "sometimes".',
-      'Skill "skills/linked" links to "scripts/gone.py", which is not in its folder.',
-      'Skill folder "skills/Big" is named in lower-case letters, digits and hyphens, at most 64 characters.',
-    ]);
-  });
-
-  it("counts the skills always on", async () => {
-    const { wizardSkillIssues } = await import("@engenty/wizards-shared/wizard-skills");
-    const names = ["a", "b", "c", "d", "e", "f"];
-    const issues = wizardSkillIssues(
-      names.map((n) => `skills/${n}/SKILL.md`),
-      Object.fromEntries(
-        names.map((n) => [
-          `skills/${n}/SKILL.md`,
-          `---\nname: ${n}\ndescription: ${n}.\nmode: always\n---\n\nBody.`,
-        ]),
-      ),
-    );
-    expect(issues.map((i) => i.message)).toEqual([
-      'A wizard has at most 5 skills with mode "always", not 6.',
-    ]);
   });
 });

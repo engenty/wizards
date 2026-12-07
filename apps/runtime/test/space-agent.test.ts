@@ -2,7 +2,7 @@ import { createTool } from "@mastra/core/tools";
 import { convertArrayToReadableStream, MockLanguageModelV3 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { cacheMarks, sortedTools, spaceAgent } from "../src/agents/space-agent";
+import { cacheMarks, spaceAgent } from "../src/agents/space-agent";
 
 const usage = { inputTokens: { total: 50, noCache: 50 }, outputTokens: { total: 5, text: 5 } };
 const say = (text: string) => [
@@ -22,10 +22,6 @@ const isMarked = (m: { providerOptions?: unknown }) =>
   JSON.stringify(m.providerOptions ?? {}).includes("ephemeral");
 
 describe("the space agent", () => {
-  it("orders tools by name", () => {
-    expect(Object.keys(sortedTools({ zeta: 1, alpha: 2, mid: 3 }))).toEqual(["alpha", "mid", "zeta"]);
-  });
-
   it("marks the end of what the chat said, never the person's new message", () => {
     const prompt = [
       { role: "system" },

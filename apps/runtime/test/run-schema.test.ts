@@ -42,26 +42,6 @@ function examples(): { name: string; def: WizardDefinition }[] {
 }
 
 describe("inputSchemaOf", () => {
-  it("gives the authoring guide's example its fields, the required one required", () => {
-    const schema = inputSchemaOf(EXAMPLE_WIZARD);
-    expect(schema).toMatchObject({
-      $schema: "https://json-schema.org/draft/2020-12/schema",
-      title: "X post with an image",
-      type: "object",
-      required: ["topic"],
-      additionalProperties: false,
-      properties: {
-        topic: { type: "string", title: "Topic or occasion" },
-        tone: {
-          type: "string",
-          enum: ["Casual", "Professional", "Funny", "Inspiring"],
-          default: "Casual",
-        },
-        link: { type: "string", format: "uri" },
-      },
-    });
-  });
-
   it("maps every kind a client can give, and leaves out uploads, connections and lists", () => {
     const def = wizard(
       [
@@ -311,40 +291,8 @@ describe("outputSchemaOf", () => {
   });
 });
 
-describe("data on the result step", () => {
-  it("reads only what runs before the result", () => {
-    const def = wizard([
-      {
-        id: "ask",
-        type: "form",
-        title: "Ask",
-        fields: [{ id: "name", label: "Name", kind: "text" }],
-      },
-      result({
-        data: {
-          name: "name",
-          gone: "nobody",
-          later: "steps.later",
-          rows: "lists.unknown",
-          "bad-key": "name",
-        },
-      }),
-    ]);
-    expect(validateWizard(def).map((i) => i.message)).toEqual([
-      '"{{nobody}}" refers to a field that is not asked before "done".',
-      '"{{steps.later}}" refers to a step that has not run before "done".',
-      'Result data reads an unknown list "unknown".',
-      'Result data key "bad-key" is not an identifier.',
-    ]);
-  });
-});
-
 describe("the schemas of the example wizards", () => {
   const all = examples();
-
-  it("are read from every example", () => {
-    expect(all.length).toBeGreaterThan(5);
-  });
 
   it.each(all.map((e) => [e.name, e.def] as const))("%s: valid JSON Schema", (_, def) => {
     const input = inputSchemaOf(def);

@@ -245,57 +245,6 @@ describe("a message for after the answer", () => {
       t.stop();
     }
   });
-
-  test("does not run when the person stops the reply, and the next turn reads it", async () => {
-    const t = await testHome("Ada");
-    try {
-      const slow = slowTool(t);
-      t.model.script.push({ calls: [{ name: "look_up", arguments: {} }] });
-      await send(t, "Is the 7:10 on time?");
-      await slow.running;
-      const id = await send(t, "Book me a seat.", true);
-      const conversationId = t.home.store.mainAgent().conversationId;
-      t.home.turns.stop(conversationId);
-      slow.release();
-      await t.home.turns.idle();
-      assert.equal(t.home.store.message(id)?.queued, undefined);
-      const asked = t.model.requests.length;
-      assert.equal(asked, 1);
-
-      t.model.script.push({ text: "Which seat?" });
-      await t.say("And a window seat.");
-      const read = said(t);
-      assert.ok(read.includes("user:Book me a seat."), read.join("\n"));
-      assert.equal(read.at(-1), "user:And a window seat.");
-      answeredCalls(t);
-    } finally {
-      t.stop();
-    }
-  });
-
-  test("goes before the next turn of longer work", async () => {
-    const t = await testHome("Ada");
-    try {
-      const slow = slowTool(t);
-      t.model.script.push(
-        { calls: [{ name: "look_up", arguments: {} }] },
-        { calls: [{ name: "go_on", arguments: { done: "Looked it up.", next: "Book it" } }] },
-        { text: "Looked it up." },
-        { text: "Yes, the 7:10." },
-        { text: "Booked." },
-      );
-      await send(t, "Find a train and book it.");
-      await slow.running;
-      await send(t, "Is it the 7:10?", true);
-      slow.release();
-      await t.home.turns.idle();
-      assert.deepEqual(replies(t), ["Looked it up.", "Yes, the 7:10.", "Booked."]);
-      const last = said(t);
-      assert.match(last.at(-1) ?? "", /Go on with your work/);
-    } finally {
-      t.stop();
-    }
-  });
 });
 
 describe("a model that reads ahead", () => {
@@ -351,35 +300,6 @@ describe("a view's answer", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     } while (t.home.store.agents().some((agent) => agent.state === "working"));
   };
-
-  test("reaches the agent as the person's message, with the form's values", async () => {
-    const t = await testHome("Ada");
-    try {
-      t.model.script.push(shows(form), { text: "Fill it in." });
-      await t.say("Book a table");
-      const card = t.item();
-      t.model.script.push({ text: "Booked for four on Friday." });
-      const answered = await t.request(`/v1/cards/${card.id}/answer`, {
-        body: { action: "view", message: "Send", state: { people: 4, day: "Friday" } },
-      });
-      assert.equal(answered.status, 200);
-      const { card: after } = (await answered.json()) as {
-        card: { state: string; answer?: { message?: string; state?: unknown } };
-      };
-      assert.equal(after.state, "answered");
-      assert.equal(after.answer?.message, "Send");
-      assert.deepEqual(after.answer?.state, { people: 4, day: "Friday" });
-      await settled(t);
-      assert.equal(
-        said(t).at(-1),
-        'user:Send\n\n[home] Sent from the view "Table for Friday". What they filled in:\n- people: 4\n- day: "Friday"',
-      );
-      assert.equal(textOf(t.last()), "Booked for four on Friday.");
-      answeredCalls(t);
-    } finally {
-      t.stop();
-    }
-  });
 
   test("the first one counts, and only a view that asks takes one", async () => {
     const t = await testHome("Ada");

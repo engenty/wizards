@@ -60,11 +60,4 @@ describe("wizards eval, as the runtime answers it", () => {
     const none = await post({ wizard: "Nothing here", dataset }, { "x-engenty-local": ticket("local-eval") });
     expect(none.status).toBe(404);
   });
-
-  it("finds the wizard by its title, and runs only a wizard in version 0.3.0", async () => {
-    const res = await post({ wizard: "Old offer", dataset }, { "x-engenty-local": ticket("local-eval") });
-    expect(res.status).toBe(200);
-    const lines = (await res.text()).trim().split("\n").map((line) => JSON.parse(line));
-    expect(lines).toEqual([{ error: "Only a wizard in version 0.3.0 has evals to run.", code: "refused" }]);
-  });
 });

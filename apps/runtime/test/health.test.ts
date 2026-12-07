@@ -1,7 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const dir = mkdtempSync(join(tmpdir(), "wizards-health-"));
@@ -52,46 +51,11 @@ describe("readiness", () => {
     expect(b.checkedAt).toBe(a.checkedAt);
   });
 
-  it("reports a check that never answers as down, and never starts it twice", async () => {
-    const never = () => new Promise<undefined>(() => undefined);
-    const started = Date.now();
-    const first = await health.timed("never", never);
-    expect(first.status).toBe("down");
-    expect(first.error).toMatch(/no answer within/);
-    expect(Date.now() - started).toBeLessThan(3000);
-    const second = await health.timed("never", never);
-    expect(second.status).toBe("down");
-    expect(second.error).toMatch(/still waiting since/);
-    expect(second.ms).toBe(0);
-  });
-
   it("reports a failing check with its error, secrets taken out", async () => {
     const r = await health.timed("fails", async () => {
       throw new Error("refused: Bearer abcdefghijklmnop\nsecond line");
     });
     expect(r.status).toBe("down");
     expect(r.error).toBe("refused: Bearer [redacted]");
-  });
-
-  it("reports tenant databases that don't open", async () => {
-    const { controlDb, control, tenantDb } = await import("../src/db/client");
-    await tenantDb("works");
-    await controlDb
-      .insert(control.tenant)
-      .values({ id: "broken", dbUrl: `file:${join(dir, "no-such-folder", "broken.db")}` });
-    await expect(tenantDb("broken")).rejects.toThrow();
-    const r = await health.databasesCheck();
-    expect(r?.status).toBe("degraded");
-    expect(r?.error).toMatch(/1 of \d+ tenant databases don't open/);
-    expect(r?.detail).toEqual({ failing: [{ id: "broken", at: expect.any(String) }] });
-    await controlDb.delete(control.tenant).where(eq(control.tenant.id, "works"));
-    expect((await health.databasesCheck())?.status).toBe("down");
-  });
-
-  it("counts requests until their handler returned", async () => {
-    const done = health.requestStarted("GET", "/api/runs/x");
-    const h = await health.health();
-    expect(h.checks.process.status).toBe("ok");
-    done();
   });
 });

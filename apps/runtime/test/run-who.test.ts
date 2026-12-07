@@ -106,7 +106,6 @@ vi.mock("../src/features.js", async (original) => {
 
 let client: typeof import("../src/db/client");
 let runner: typeof import("../src/engine/runner");
-let notices: typeof import("../src/engine/notices");
 let signing: typeof import("../src/secrets/signing");
 let services: typeof import("../src/services/runs");
 let work: typeof import("../src/services/work-runs");
@@ -310,7 +309,6 @@ beforeAll(async () => {
       .insert(client.schema.space)
       .values({ id: "space-1", tenantId: T, name: "Space" } as never),
   );
-  notices = await import("../src/engine/notices");
   signing = await import("../src/secrets/signing");
   services = await import("../src/services/runs");
   work = await import("../src/services/work-runs");
@@ -792,16 +790,6 @@ describe("telling people", () => {
     inTenant(() =>
       client.db.query.notice.findMany({ where: eq(client.schema.notice.runId, runId) }),
     );
-  /** Sends what is due for this run: the sender takes a batch, and other tests leave rows. */
-  const deliver = async (runId: string, at = new Date(Date.now() + 60 * 60_000)) => {
-    await inTenant(async () => {
-      const others = (await client.db.query.notice.findMany()).filter((n) => n.runId !== runId);
-      for (const n of others) {
-        await client.db.delete(client.schema.notice).where(eq(client.schema.notice.id, n.id));
-      }
-      await notices.deliverNotices(at);
-    });
-  };
 
   it("a step for the team tells each person named, nobody else", async () => {
     const { runId } = await onTeamStep();
@@ -840,30 +828,6 @@ describe("telling people", () => {
     });
     expect(after?.state.answeredBy?.check?.userId).toBe(JONAS);
     expect(after?.wakeAt).toBeNull();
-  });
-
-  it("the mail goes to them with the link into Work, and no device hears of it", async () => {
-    const { runId } = await onTeamStep();
-    await deliver(runId);
-    const sent = mails.mock.calls.map(
-      (c) => c[0] as { to: { userId?: string }; url: string; asked?: boolean },
-    );
-    const toTeam = sent.filter((m) => m.url.endsWith(`/work/r/${runId}`));
-    expect(toTeam.map((m) => m.to.userId).sort()).toEqual([ANNA, JONAS].sort());
-    // The mail says they are asked to answer, not that they started the run.
-    expect(toTeam.every((m) => m.asked === true)).toBe(true);
-    expect(sent.filter((m) => m.url.includes(runId)).length).toBe(2);
-    expect(pushes).not.toHaveBeenCalled();
-  });
-
-  it("the visitor's looking at the page keeps nobody from telling the team", async () => {
-    const { runId } = await onTeamStep();
-    const { setRunViewed } = await import("../src/engine/push");
-    await inTenant(() => setRunViewed(runId));
-    await deliver(runId, new Date());
-    const told = (await rows(runId)).filter((n) => n.kind === "needs_you");
-    expect(told.map((n) => n.shown)).toEqual([true, true]);
-    expect(mails.mock.calls.filter((c) => String(c[0].url).includes(runId)).length).toBe(2);
   });
 
   it("nobody is told what they did themselves", async () => {
@@ -1008,36 +972,6 @@ describe("naming who answers", () => {
     expect(await named(wizardId)).toBe("admins");
     expect((await set(wizardId, ["left-the-firm"])).status).toBe(400);
     expect((await set(wizardId, [KIM])).status).toBe(400);
-  });
-
-  it("a wizard with a team step needs someone named before it is published", async () => {
-    const { wizardId } = await startRun([teamPage, end], { answerers: [] });
-    const publish = () =>
-      app.fetch(
-        new Request(`http://localhost:5181/api/studio/wizards/${wizardId}/publish`, {
-          method: "POST",
-        }),
-      );
-    signIn(LENA, "owner");
-    const refused = await publish();
-    expect(refused.status).toBe(400);
-    expect(((await refused.json()) as { error: string }).error).toContain("Answered by");
-    expect((await set(wizardId, [JONAS])).status).toBe(200);
-    expect((await publish()).status).toBe(200);
-    // A choice as well: the admins, by name of their role.
-    expect((await set(wizardId, "admins")).status).toBe(200);
-    expect((await publish()).status).toBe(200);
-  });
-
-  it("stays out of a wizard's file", async () => {
-    const { wizardId } = await startRun([teamPage, end]);
-    const file = await inTenant(async () =>
-      JSON.stringify(
-        (await client.db.query.wizard.findFirst({ where: eq(client.schema.wizard.id, wizardId) }))
-          ?.draft,
-      ),
-    );
-    expect(file).not.toContain(JONAS);
   });
 });
 

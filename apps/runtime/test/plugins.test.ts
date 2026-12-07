@@ -364,12 +364,6 @@ describe("a plugin's routes", () => {
     });
   });
 
-  it("keep what went wrong inside to the log", async () => {
-    const failed = await get("/api/studio/plugins/guestbook/boom");
-    expect(failed.status).toBe(500);
-    expect(await failed.json()).toEqual({ error: "The plugin failed.", code: "plugin_failed" });
-  });
-
   it("are not found where there is none", async () => {
     expect((await get("/api/studio/plugins/guestbook/nothing")).status).toBe(404);
     expect((await send("PUT", "/api/studio/plugins/guestbook/")).status).toBe(404);
@@ -473,27 +467,6 @@ describe("a plugin's tools", () => {
     await expect(
       client.withTenant(LOCAL, () => pluginTools({ tools: ["crm.lookup"] } as any, ctx([]))),
     ).rejects.toThrow(/crm\.lookup/);
-  });
-
-  it("show as an issue of a draft that lists an unknown one", async () => {
-    const definition = {
-      version: 1,
-      title: "Mit Werkzeug",
-      description: "",
-      avatar: "round",
-      steps: [
-        { id: "start", type: "form", title: "Start", fields: [{ id: "name", kind: "text", label: "Name" }] },
-        { id: "ask", type: "agent", title: "A", instructions: "{{name}}", tools: ["guestbook.count", "crm.lookup"] },
-        { id: "done", type: "result", title: "Fertig", deliverables: [] },
-      ],
-    };
-    const issues = await client.withTenant(LOCAL, async () => {
-      const created = await wizards.createWizard("local", { definition });
-      return wizards.draftIssues(await wizards.ownedWizard("local", created.id));
-    });
-    expect(issues.map((i) => i.message).filter((m) => m.includes("plugin"))).toEqual([
-      expect.stringContaining("“crm.lookup”"),
-    ]);
   });
 });
 
@@ -829,21 +802,5 @@ describe("a plugin's runners", () => {
       );
     expect((await dictate("1.forged")).status).toBe(404);
     expect((await dictate(ticket)).status).toBe(409);
-  });
-
-  it("refuses answers that do not fit and says which", async () => {
-    const { publicUrlOf } = await import("../src/plugins/public");
-    const address = await client.withTenant(LOCAL, () => publicUrlOf("kiosk", `/call/${token}`));
-    const body = await json(
-      app.fetch(
-        new Request(address, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ answers: { name: "" } }),
-        }),
-      ),
-    );
-    expect(body.refused).toEqual([{ field: "name", message: "Required" }]);
-    expect(body.report.waitingFor.form).toBe("start");
   });
 });

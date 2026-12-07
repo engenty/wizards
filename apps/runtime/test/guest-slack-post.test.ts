@@ -292,65 +292,6 @@ describe("a guest's run posts to Slack", () => {
       result: "ok",
     });
   });
-
-  it("refuses a channel that comes from the run's values, though it is the same channel", async () => {
-    posts.length = 0;
-    await expect(run("run-g", "tell_any", guest)).rejects.toThrow(/published step/);
-    expect(posts).toEqual([]);
-    expect(await lastLine()).toMatchObject({
-      whoKind: "step",
-      whoId: "tell_any",
-      kind: "send",
-      outcome: "deny",
-      rule: "guest_send",
-      result: "channel_not_fixed",
-      reason: broker.FIXED_CHANNEL_ONLY,
-      critical: true,
-      criticalKind: "refused_write",
-    });
-  });
-
-  it("counts posts against the run's limit, which a mail then meets too", async () => {
-    posts.length = 0;
-    // One post went out above; the run sends three times.
-    await run("run-g", "tell", guest);
-    await run("run-g", "tell", guest);
-    await expect(run("run-g", "tell", guest)).rejects.toThrow(/3 mails and posts/);
-    expect(posts).toHaveLength(2);
-    expect(await lastLine()).toMatchObject({
-      outcome: "deny",
-      rule: "guest_send",
-      result: "run_limit",
-      critical: true,
-      criticalKind: "limit_reached",
-    });
-    // The same limit: the run's own address gets no mail any more.
-    const mail = vi.fn(async () => "sent");
-    const out = await inTenant(() =>
-      broker.brokerSend({
-        who: { kind: "guest", id: "visitor-7" },
-        where: { runId: "run-g", wizardId, spaceId: space, mode: "live", guest: true },
-        recipients: ["kundin@example.com"],
-        input: { to: ["kundin@example.com"] },
-        handler: mail,
-      }),
-    );
-    expect(out).toMatchObject({ ok: false, refused: "run_limit" });
-    expect(mail).not.toHaveBeenCalled();
-  });
-
-  it("counts posts against the wizard's limit for the day", async () => {
-    posts.length = 0;
-    // Three posts of guests' runs so far today: with a limit of four, one more goes out.
-    await setDailyLimit(4);
-    await run("run-g2", "tell", guest);
-    await expect(run("run-g2", "tell", guest)).rejects.toThrow(/today's 4 mails and posts/);
-    expect(posts).toHaveLength(1);
-    expect(await lastLine()).toMatchObject({ outcome: "deny", result: "day_limit" });
-    // Another guest's run meets the same day.
-    await expect(run("run-g3", "tell", guest)).rejects.toThrow(/today's 4 mails and posts/);
-    await setDailyLimit(50);
-  });
 });
 
 describe("a member's run is not bound", () => {

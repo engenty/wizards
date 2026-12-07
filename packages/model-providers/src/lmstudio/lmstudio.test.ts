@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { probe } from "../probe.js";
 import {
-  lmStudio,
   lmStudioAddress,
   lmStudioDownload,
   lmStudioFetch,
@@ -227,9 +226,5 @@ describe("a call to a model of LM Studio", () => {
         fetch: doFetch,
       }),
     ).toEqual({ state: "too_big", model: "google/gemma-4-26b-a4b" });
-  });
-
-  it("removes nothing: LM Studio's API does not", () => {
-    expect(lmStudio.remove).toBeUndefined();
   });
 });

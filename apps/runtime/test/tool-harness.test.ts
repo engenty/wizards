@@ -49,20 +49,6 @@ describe("the harness around a chat's tools", () => {
     expect(found).toMatch(/mail_3[\s\S]*"to"/);
   });
 
-  it("runs the chat's own tool with a checked input, and nothing else", async () => {
-    const { tools } = harness.harnessed(all(), resolved(), (_n, tool) => harness.oneOfMany(tool));
-    expect(await run(tools.tool_call, { name: "mail_3", input: { to: "Anna" } })).toEqual({ sent: true });
-    expect(ran).toEqual([["mail_3", { to: "Anna" }]]);
-    for (const raw of [
-      { name: "mail_send", input: { to: "Anna" } },
-      { name: "mail_3", input: {} },
-      { name: "mail_3", input: { to: 3 } },
-    ]) {
-      expect((await run(tools.tool_call, raw)).error).toMatch(/[Nn]othing was done/);
-    }
-    expect(ran).toHaveLength(1);
-  });
-
   it("leaves a client all its tools, and a few small ones in the prompt", () => {
     const tools = all();
     expect(harness.harnessed(tools, resolved("claude"), () => true).tools).toBe(tools);

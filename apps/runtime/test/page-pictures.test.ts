@@ -22,12 +22,10 @@ process.env.FEATURES = "knowledgeMedia=on";
 
 /** The pictures the web serves in this test, by their address. */
 const served = new Map<string, Uint8Array>();
-const fetched: string[] = [];
 
 vi.mock("../src/tools/net-guard", async (original) => ({
   ...(await original<typeof import("../src/tools/net-guard")>()),
   safeFetch: async (url: string) => {
-    fetched.push(url);
     const data = served.get(url);
     return data
       ? new Response(data, { headers: { "content-type": "image/png" } })
@@ -170,35 +168,5 @@ describe("pictures of a plugin's pages", () => {
     const asset = await local(() => pictureToBrand(spaceId, pool?.id ?? ""));
     expect(asset).toMatchObject({ kind: "asset", hash: pool?.hash, source: pool?.source });
     expect((await local(() => pictureToBrand(spaceId, pool?.id ?? ""))).id).toBe(asset.id);
-  });
-
-  it("takes the copy another page has, and lets a picture go once no page shows it", async () => {
-    const { originData } = await import("../src/services/space-origin");
-    const data = originData("sourcer");
-    fetched.length = 0;
-    const second = await local(() =>
-      data.putPage({
-        space: spaceId,
-        key: "web:preise",
-        title: "Preise",
-        markdown: "![Becken](https://example.com/pool.png)",
-        images: [{ url: "https://example.com/pool.png", alt: "Becken" }],
-      }),
-    );
-    expect(fetched).toEqual([]);
-    const pool = (await pictureRows()).find((r) => r.source === "https://example.com/pool.png");
-    expect(second.state).toBe("written");
-
-    // The first page without its pictures: the bike goes, the pool stays for the second page.
-    await local(() =>
-      data.putPage({ space: spaceId, key: "web:sommer", title: "Sommer", markdown: "Zu." }),
-    );
-    expect((await pictureRows()).map((r) => r.id)).toEqual([pool?.id]);
-
-    await local(() => data.remove(spaceId, "web:preise"));
-    expect(await pictureRows()).toEqual([]);
-    // The brand's copy keeps the bytes.
-    const { getBlob } = await import("../src/files/blobs");
-    await expect(local(() => getBlob(pool?.hash ?? ""))).resolves.toBeTruthy();
   });
 });

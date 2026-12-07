@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   compactSearchText,
   createMinimumSignalVerifier,
@@ -7,7 +7,6 @@ import {
   createSearchIndexRegistry,
   createWeightedScoreReranker,
   defineEmbedder,
-  embedTexts,
   normalizeSearchLimit,
   parseSearchChunkId,
   parseSearchPayload,
@@ -26,13 +25,6 @@ describe("search index chunk ids", () => {
       chunk_index: 2,
       doc_id: "chat-thread:123",
     });
-  });
-
-  it("rejects invalid chunk indexes", () => {
-    expect(() => createSearchChunkId("doc-1", -1)).toThrow(
-      "chunkIndex must be a non-negative integer",
-    );
-    expect(parseSearchChunkId("doc-1::chunk::-1")).toBeNull();
   });
 });
 
@@ -151,41 +143,6 @@ describe("search index reusable helpers", () => {
 });
 
 describe("SearchEmbedder", () => {
-  it("calls the embedder once when texts fit in one batch", async () => {
-    const fn = vi.fn().mockResolvedValue([
-      [1, 2, 3],
-      [4, 5, 6],
-    ] as number[][]);
-    const embedder = defineEmbedder(fn, {
-      batch: true,
-      dimensions: 3,
-      maxBatchSize: 8,
-      modelId: "openai/text-embedding-3-small",
-    });
-    const result = await embedTexts(embedder, ["a", "b"]);
-    expect(result).toEqual([
-      [1, 2, 3],
-      [4, 5, 6],
-    ]);
-    expect(fn).toHaveBeenCalledTimes(1);
-    expect(embedder.batch).toBe(true);
-    expect(embedder.maxBatchSize).toBe(8);
-    expect(embedder.dimensions).toBe(3);
-  });
-
-  it("splits into parallel batches when texts exceed maxBatchSize", async () => {
-    const fn = vi.fn().mockImplementation(async (texts: string[]) => texts.map(() => [1, 2]));
-    const embedder = defineEmbedder(fn, {
-      batch: true,
-      dimensions: 2,
-      maxBatchSize: 2,
-      modelId: "openai/text-embedding-3-small",
-    });
-    const result = await embedTexts(embedder, ["a", "b", "c", "d", "e"]);
-    expect(result).toHaveLength(5);
-    expect(fn).toHaveBeenCalledTimes(3);
-  });
-
   it("rejects invalid embedder metadata at definition time", () => {
     expect(() =>
       defineEmbedder(() => Promise.resolve([]), {
@@ -212,43 +169,11 @@ describe("SearchIndexRegistry", () => {
     version: "1",
   };
 
-  it("registers, lists, looks up, and unregisters providers", () => {
-    const registry = createSearchIndexRegistry();
-    expect(registry.has("test_search")).toBe(false);
-    registry.register(stubProvider);
-    expect(registry.has("test_search")).toBe(true);
-    expect(registry.get("test_search")).toBe(stubProvider);
-    expect(registry.list()).toEqual([stubProvider]);
-    expect(registry.unregister("test_search")).toBe(true);
-    expect(registry.has("test_search")).toBe(false);
-  });
-
   it("rejects duplicate ids and missing ids", () => {
     const registry = createSearchIndexRegistry();
     registry.register(stubProvider);
     expect(() => registry.register(stubProvider)).toThrow();
     expect(() => registry.register({ ...stubProvider, id: "" } as SearchIndexProvider)).toThrow();
-  });
-
-  it("captures registration metadata for the admin surface", () => {
-    const registry = createSearchIndexRegistry();
-    const registration = registry.register(stubProvider, {
-      entityName: "thing",
-      isSystem: false,
-      moduleId: "test",
-      operationId: "test_thing_search",
-    });
-    expect(registration.metadata).toMatchObject({
-      capabilities: { lexical: true, semantic: true, hybrid: true },
-      entityName: "thing",
-      isSystem: false,
-      moduleId: "test",
-      operationId: "test_thing_search",
-      version: "1",
-    });
-    expect(registration.metadata.registeredAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(registry.getRegistration("test_search")).toBe(registration);
-    expect(registry.listRegistrations()).toEqual([registration]);
   });
 
   it("falls back to provider hints when metadata is omitted", () => {

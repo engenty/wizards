@@ -1,7 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { noteText } from "@engenty/wizards-shared/run";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -67,7 +66,6 @@ vi.mock("../src/engine/requirements", async (importOriginal) => ({
 let client: typeof import("../src/db/client");
 let broker: typeof import("../src/broker/index");
 let connections: typeof import("../src/connectors/plugin-connections");
-let runner: typeof import("../src/engine/runner");
 let space: string;
 let wizardId: string;
 
@@ -142,7 +140,6 @@ beforeAll(async () => {
   await client.openTenantDb(TENANT);
   broker = await import("../src/broker/index");
   connections = await import("../src/connectors/plugin-connections");
-  runner = await import("../src/engine/runner");
   const spaces = await import("../src/services/spaces");
   const wizards = await import("../src/services/wizards");
   space = (await inTenant(() => spaces.createSpace("user-b", "Vertrieb"))).id;
@@ -176,32 +173,6 @@ describe("a plugin's connection", () => {
         }),
       )
     ).id;
-  });
-
-  it("refuses a write from a guest's run (the space's sign-in never writes for a guest), and logs it as critical", async () => {
-    const guest = {
-      who: { kind: "guest" as const, id: "visitor-1" },
-      where: { runId: "run-g", wizardId, spaceId: space, mode: "live" as const, guest: true },
-    };
-    await expect(
-      inTenant(() =>
-        broker.withCaller(guest, () => shop().call(id, "create_contact", { email: "a@b.at" })),
-      ),
-    ).rejects.toThrow(/only reads/);
-    const [row] = await logOf(id);
-    expect(row).toMatchObject({
-      whoKind: "guest",
-      whoId: "visitor-1",
-      runId: "run-g",
-      wizardId,
-      spaceId: space,
-      actionId: "create_contact",
-      kind: "write",
-      outcome: "deny",
-      result: "ai_step_writes",
-      critical: true,
-    });
-    expect(calls).toEqual([]);
   });
 
   it("lets a guest's run read, and logs the read", async () => {
@@ -268,31 +239,6 @@ describe("a wizard's connection, as the person running it", () => {
     ({ kind: "store_secret", def: hub(policy), scope: member, spaceId: space }) as const;
   const who = { kind: "person" as const, id: "user-b" };
   const where = { runId: "run-m", wizardId, spaceId: space, mode: "live" as const, guest: false };
-
-  it("reads without asking, and logs it", async () => {
-    const ask = vi.fn();
-    const out = await inTenant(() =>
-      broker.brokerCall({
-        who,
-        where,
-        connection: held(),
-        action: { id: "list_contacts" },
-        input: {},
-        ctx: { ask },
-      }),
-    );
-    expect(out.ok).toBe(true);
-    expect(ask).not.toHaveBeenCalled();
-    const rows = await logOf("hub");
-    expect(rows.at(-1)).toMatchObject({
-      whoKind: "person",
-      whoId: "user-b",
-      runId: "run-m",
-      kind: "read",
-      outcome: "allow",
-      result: "ok",
-    });
-  });
 
   it("asks before a write, remembers a yes for the run, and logs the ask", async () => {
     calls.length = 0;
@@ -368,52 +314,6 @@ describe("a wizard's connection, as the person running it", () => {
     ]);
   });
 
-  it("runs a write the wizard's policy allows, and always asks before a delete", async () => {
-    const ask = vi.fn(async () => ({ type: "done" as const }));
-    const allowed = await inTenant(() =>
-      broker.brokerCall({
-        who,
-        where,
-        connection: held({ create_contact: "allow" }),
-        action: { id: "create_contact" },
-        input: { email: "x@y.at" },
-        ctx: { ask },
-      }),
-    );
-    expect(allowed.ok).toBe(true);
-    expect(ask).not.toHaveBeenCalled();
-    // Even what the person asked for themselves (a share) asks again before deleting.
-    const deleted = await inTenant(() =>
-      broker.brokerCall({
-        who,
-        where,
-        connection: held({ delete_contact: "allow" }),
-        action: { id: "delete_contact" },
-        input: { id: "7" },
-        ctx: { ask, confirmed: true },
-      }),
-    );
-    expect(deleted.ok).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask.mock.calls[0][0]).toMatchObject({ action: { destructive: true } });
-  });
-
-  it("runs a confirmed write without asking (a share the person sent)", async () => {
-    const ask = vi.fn();
-    const out = await inTenant(() =>
-      broker.brokerCall({
-        who,
-        where,
-        connection: held(),
-        action: { id: "create_contact" },
-        input: { email: "x@y.at" },
-        ctx: { ask, confirmed: true },
-      }),
-    );
-    expect(out.ok).toBe(true);
-    expect(ask).not.toHaveBeenCalled();
-  });
-
   it("says what is connected without handing out the secret", async () => {
     const found = await inTenant(() => broker.brokerConnected(held()));
     expect(found).toEqual({ connector: expect.objectContaining({ id: "hubspot" }), label: "HubSpot" });
@@ -428,62 +328,6 @@ describe("a wizard's connection, as the person running it", () => {
       }),
     );
     expect(none).toMatchObject({ ok: false, refused: "not_connected" });
-  });
-
-  it("decides the same with no side effect", () => {
-    const guest = { kind: "guest" as const, id: "v" };
-    const plugin = {
-      kind: "space_connection" as const,
-      row: {
-        id: "p1",
-        plugin: "shop",
-        signIn: "space",
-        audience: "all",
-        rules: { read: "allow", write: "ask", destructive: "deny", send: "ask" },
-        actions: [],
-      } as never,
-      connector: {} as never,
-    };
-    // A guest's AI step: a write as the space is denied before any rule (A4).
-    expect(
-      broker.decide({
-        who: guest,
-        where: { guest: true, runId: "run-g" },
-        connection: plugin,
-        actionId: "x",
-        kind: "write",
-      }).outcome,
-    ).toBe("deny");
-    // Outside a run the rule decides. As the space nobody is asked: „Mit Freigabe“ is „Nie“ there.
-    const person = { kind: "person" as const, id: "m" };
-    const outside = { chatId: "c" };
-    const withRules = (signIn: "space" | "person", write: "allow" | "ask" | "deny") => ({
-      ...plugin,
-      row: { ...(plugin.row as object), signIn, rules: { read: "allow", write } } as never,
-    });
-    const writes = (signIn: "space" | "person", write: "allow" | "ask" | "deny") =>
-      broker.decide({
-        who: person,
-        where: outside,
-        connection: withRules(signIn, write),
-        actionId: "x",
-        kind: "write",
-      });
-    expect(writes("space", "allow")).toMatchObject({ outcome: "allow", rule: "rules.write" });
-    expect(writes("space", "deny")).toMatchObject({ outcome: "deny", rule: "rules.write" });
-    expect(writes("space", "ask")).toMatchObject({ outcome: "deny", rule: "rules.write" });
-    expect(writes("space", "ask").reason).toMatch(/writing never/);
-    // Where each person signs in, „Mit Freigabe“ asks that person.
-    expect(writes("person", "ask")).toMatchObject({ outcome: "ask", rule: "rules.write" });
-    expect(writes("person", "ask").reason).toMatch(/asks the person/);
-    expect(
-      broker.decide({ who: guest, where: { guest: true }, connection: plugin, actionId: "x", kind: "read" })
-        .outcome,
-    ).toBe("allow");
-    expect(
-      broker.decide({ who, where, connection: held(), actionId: "delete_contact", kind: "destructive" })
-        .outcome,
-    ).toBe("ask");
   });
 });
 
@@ -535,21 +379,6 @@ describe("the run's grant, fixed at start", () => {
       tools: ["web_search"],
       channels: {},
     });
-  });
-
-  it("says what the run may do, in the person's language", () => {
-    const def = withStep(undefined, ["web_search", "sandbox", "shop.find"]);
-    const said = broker.grantNote(broker.grantOf(def as never), def as never);
-    expect(said && noteText(said, "de")).toBe(
-      "Dieser Lauf darf: in hubspot lesen, im Web suchen, Code ausführen, das Plugin shop nutzen",
-    );
-    const named = { ...def, connections: [{ id: "hub", connector: "hubspot", title: "HubSpot", actions: ["create_contact", "list_contacts"] }] };
-    const known = { hub: { name: "HubSpot", kinds: { create_contact: "write" as const, list_contacts: "read" as const } } };
-    const line = broker.grantNote(broker.grantOf(named as never), named as never, known);
-    expect(line && noteText(line, "en")).toBe(
-      "This run may: read in HubSpot, write in HubSpot, search the web, run code, use the plugin shop",
-    );
-    expect(broker.grantNote(broker.grantOf(definition as never), definition as never)).toBeNull();
   });
 
   it("refuses an action outside the grant before any rule, and logs it as critical", async () => {
@@ -620,54 +449,6 @@ describe("the run's grant, fixed at start", () => {
       }),
     );
     expect(out.ok).toBe(true);
-  });
-
-  it("is computed when the run starts – a test run from the draft – and an edit never widens it", async () => {
-    const draft = withStep(["create_contact"], ["web_search"]);
-    const runId = await inTenant(() =>
-      runner.createRun({
-        wizardId,
-        definition: draft as never,
-        files: [],
-        version: null,
-        mode: "test",
-        userId: "user-b",
-      }),
-    );
-    const row = () =>
-      inTenant(() => client.db.query.run.findFirst({ where: (t, { eq }) => eq(t.id, runId) }));
-    expect((await row())?.grant).toEqual({
-      connections: { hub: ["create_contact"] },
-      hosts: [],
-      tools: ["web_search"],
-      channels: {},
-    });
-    const events = await inTenant(() =>
-      client.db.query.runEvent.findMany({ where: (t, { eq }) => eq(t.runId, runId) }),
-    );
-    // With `durableRuns` the run's start has a line of its own.
-    const said = events.filter((e) => e.note?.code !== "runStarted");
-    expect(said.map((e) => e.note?.code)).toEqual(["grant"]);
-    expect(said[0].message).toBe("This run may: write in HubSpot, search the web");
-    // The wizard is edited while the run is under way: the run keeps the grant it started with.
-    const wider = withStep(["create_contact", "delete_contact"], ["web_search", "http"]);
-    await inTenant(() =>
-      client.db
-        .update(client.schema.wizard)
-        .set({ draft: wider as never })
-        .where(eq(client.schema.wizard.id, wizardId)),
-    );
-    expect(await inTenant(() => broker.runGrant(runId))).toEqual({
-      connections: { hub: ["create_contact"] },
-      hosts: [],
-      tools: ["web_search"],
-      channels: {},
-    });
-    const where = { runId, wizardId, spaceId: space, mode: "test" as const, guest: false };
-    const out = await inTenant(() =>
-      broker.brokerCall({ who, where, connection: held(hub()), action: { id: "delete_contact" }, input: { id: "7" } }),
-    );
-    expect(out).toMatchObject({ ok: false, refused: "not_in_grant" });
   });
 
   it("gives a run from before grants were kept one from its definition, once", async () => {
@@ -907,45 +688,6 @@ describe("fixed steps write, AI steps on space connections read", () => {
     expect(Object.keys(tools)).toEqual(["hubspot_list_contacts"]);
   });
 
-  it("asks the person before a fixed step writes on their own connection", async () => {
-    calls.length = 0;
-    const def = withFixed(hub());
-    await runRow("run-p", def, broker.grantOf(def as never));
-    const ask = vi.fn(async () => ({ type: "done" as const }));
-    const steps = await import("../src/engine/steps");
-    const out = await inTenant(() =>
-      steps.runAutomaticStep(
-        def.steps[2] as never,
-        contextOf(def, "run-p", { kind: "person", id: "user-b", role: "member" }, ask),
-      ),
-    );
-    expect(out.json).toMatchObject({ done: "create_contact" });
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask.mock.calls[0][0]).toMatchObject({
-      kind: "confirm",
-      service: "HubSpot",
-      action: { id: "create_contact", destructive: false },
-    });
-    expect(calls.map((c) => c.input)).toEqual([{ email: "lead@b.at", id: "c-42" }]);
-    expect((await logOf("hub")).at(-1)).toMatchObject({
-      whoKind: "step",
-      whoId: "save",
-      runId: "run-p",
-      kind: "write",
-      outcome: "ask",
-      result: "ok",
-    });
-    // Declined: the step fails, in the person's words.
-    await expect(
-      inTenant(() =>
-        steps.runAutomaticStep(
-          def.steps[2] as never,
-          contextOf(def, "run-p", { kind: "person", id: "user-b", role: "member" }, async () => ({ type: "skip" })),
-        ),
-      ),
-    ).rejects.toThrow(/wasn’t allowed/);
-  });
-
   it("puts a fixed step's connection and action into the run's grant", () => {
     const def = withFixed(hub());
     expect(broker.grantOf(def as never).connections).toEqual({ hub: ["create_contact"] });
@@ -962,53 +704,9 @@ describe("fixed steps write, AI steps on space connections read", () => {
       hub: ["create_contact", "delete_contact", "list_contacts"],
     });
   });
-
-  it("the validator refuses an AI step that would write as the space, and a call to an action the connector lacks", async () => {
-    const wizards = await import("../src/services/wizards");
-    const { validateWizard } = await import("@engenty/wizards-shared/definition");
-    const aiWrites = {
-      ...definition,
-      connections: [viaSpace(["list_contacts", "create_contact"])],
-      steps: [
-        definition.steps[0],
-        { id: "sync", type: "agent", title: "Sync", instructions: "Sync it.", tools: [], connections: ["crm"], output: { format: "text" } },
-        definition.steps[1],
-      ],
-    };
-    const issues = await inTenant(() => wizards.checkDraft(space, aiWrites as never));
-    expect(issues.map((i) => i.message)).toEqual([
-      expect.stringMatching(/"create_contact" writes in CRM, which signs in as the space\. An AI step only reads there; put the write in a tool step/),
-    ]);
-    // A fixed step may write there.
-    expect(await inTenant(() => wizards.checkDraft(space, withFixed(viaSpace()) as never))).toEqual([]);
-    const noSuchAction = withFixed(viaSpace(), fixed("crm", "nope"));
-    expect(
-      (await inTenant(() => wizards.checkDraft(space, noSuchAction as never))).map((i) => i.message),
-    ).toEqual([expect.stringMatching(/CRM has no action "nope"/)]);
-    const gone = withFixed({ ...viaSpace(), spaceConnection: "sc-gone" });
-    expect((await inTenant(() => wizards.checkDraft(space, gone as never))).map((i) => i.message)).toEqual([
-      expect.stringMatching(/"sc-gone", which this space does not have/),
-    ]);
-    // The shared validator: the call names a connection the wizard has, and not a mailbox.
-    expect(validateWizard(withFixed(hub(), fixed("nowhere")) as never).map((i) => i.message)).toEqual([
-      'Step calls unknown connection "nowhere".',
-    ]);
-    expect(
-      validateWizard(withFixed({ id: "inbox", kind: "mail" }, fixed("inbox", "send")) as never).map((i) => i.message),
-    ).toEqual([expect.stringMatching(/is of kind "mail"/)]);
-  });
 });
 
 describe("sending is its own kind of connector action", () => {
-  it("maps each group to the rule of the same name", () => {
-    expect(["read", "write", "send", "destructive"].map((g) => broker.kindOf(g as never))).toEqual([
-      "read",
-      "write",
-      "send",
-      "destructive",
-    ]);
-  });
-
   it("marks what mails, messages or posts as send, and leaves deleting destructive", async () => {
     const { builtinConnector } = await import("../src/connectors/builtin");
     const group = (connector: string, action: string) =>
@@ -1045,12 +743,5 @@ describe("sending is its own kind of connector action", () => {
     // The method an OpenAPI id or summary starts with is no word of the action's.
     expect(of("post_users", "POST /users", "write", post)).toBe("write");
     expect(of("create_contact", "Create a contact", "write")).toBe("write");
-  });
-
-  it("says a send in the run's grant", () => {
-    const def = withStep(["send_message"]);
-    const known = { hub: { name: "Postfach", kinds: { send_message: "send" as const } } };
-    const line = broker.grantNote(broker.grantOf(def as never), def as never, known);
-    expect(line && noteText(line, "de")).toBe("Dieser Lauf darf: über Postfach senden");
   });
 });

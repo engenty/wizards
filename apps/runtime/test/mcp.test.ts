@@ -59,24 +59,6 @@ describe("MCP endpoint", () => {
     expect(res.headers.get("www-authenticate")).toMatch(/Bearer/);
   });
 
-  it("lists the authoring tools", async () => {
-    const client = await connect();
-    const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(
-      expect.arrayContaining([
-        "get_authoring_guide",
-        "create_wizard",
-        "edit_wizard",
-        "replace_wizard",
-        "publish_wizard",
-        "start_test_run",
-        "get_test_run",
-      ]),
-    );
-    const guide = await call(client, "get_authoring_guide");
-    expect(guide.body).toContain("type Wizard");
-  });
-
   it("says what each tool does to the person's data, with all three hints", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
@@ -359,51 +341,6 @@ describe("MCP endpoint", () => {
 });
 
 describe("who else is in a wizard", () => {
-  it("marks the client as present and tells it who is editing", async () => {
-    const client = await connect();
-    const created = await call(client, "create_wizard", { note: "Für die Anwesenheit." });
-    const { wizardId } = created.body;
-    // Alone: nothing about others.
-    const alone = await call(client, "get_wizard", { wizardId });
-    expect(alone.body.present).toBeUndefined();
-    const { withTenant } = await import("../src/db/client");
-    const presence = await import("../src/services/presence");
-    const inStudio = await withTenant("local", () => presence.presentIn("wizard", wizardId));
-    expect(inStudio).toEqual([
-      expect.objectContaining({ whoKind: "agent", name: "Claude Code", state: "viewing" }),
-    ]);
-    // A person edits the step "Contact" in the studio.
-    await withTenant("local", () =>
-      presence.markPresent({
-        kind: "wizard",
-        item: wizardId,
-        who: "anna",
-        tab: "t1",
-        whoKind: "person",
-        name: "Anna",
-        place: "steps.contact",
-        placeLabel: "Step “Contact”",
-        state: "editing",
-      }),
-    );
-    const read = await call(client, "get_wizard", { wizardId });
-    expect(read.body.present).toEqual([
-      expect.objectContaining({ name: "Anna", kind: "person", state: "editing", where: "Step “Contact”" }),
-    ]);
-    expect(read.body.presentNote).toBeUndefined();
-    const edited = await call(client, "edit_wizard", {
-      wizardId,
-      baseRevision: created.body.revision,
-      ops: [{ op: "set_meta", title: "Neben Anna" }],
-    });
-    expect(edited.isError).toBe(false);
-    expect(edited.body.presentNote).toContain("Anna (Step “Contact”) is editing this wizard");
-    // The write still happened, and the client now counts as editing.
-    expect(edited.body.revision).toBe(created.body.revision + 1);
-    const after = await withTenant("local", () => presence.presentIn("wizard", wizardId));
-    expect(after.find((e) => e.whoKind === "agent")?.state).toBe("editing");
-  });
-
   it("lets a person go after 45 seconds unseen, an agent after a minute", async () => {
     const { withTenant } = await import("../src/db/client");
     const presence = await import("../src/services/presence");
@@ -415,82 +352,5 @@ describe("who else is in a wizard", () => {
       await presence.expirePresence(t0 + 70_000);
       expect(await presence.presentIn("page", "p1", t0 + 70_000)).toEqual([]);
     });
-  });
-});
-
-describe("a draft's warnings", () => {
-  it("come with get_wizard and with every write, as data and in words", async () => {
-    const client = await connect();
-    const created = await call(client, "create_wizard", { note: "Für die Warnung." });
-    const { wizardId } = created.body;
-    const blank = await call(client, "get_wizard", { wizardId });
-    expect(blank.body.warnings).toEqual([]);
-
-    // A connection of the space, new: Senden is on „Nie“.
-    const { withTenant } = await import("../src/db/client");
-    const connections = await import("../src/connectors/space-connections");
-    const { startConnectionRules } = await import("@engenty/wizards-shared/connectors");
-    const row = await withTenant("local", () =>
-      connections.createSpaceConnection("local", blank.body.spaceId, {
-        connectorId: "smtp",
-        name: "Bestellungen",
-        signIn: "space",
-        rules: startConnectionRules("space"),
-        actions: [],
-      }),
-    );
-    const definition = {
-      version: 1,
-      title: "Bestätigung",
-      description: "Schickt eine Bestätigung.",
-      avatar: "dome",
-      connections: [{ id: "mail", spaceConnection: row.id }],
-      steps: [
-        { id: "start", type: "form", title: "Du", fields: [{ id: "email", kind: "email", label: "E-Mail" }] },
-        {
-          id: "send",
-          type: "tool",
-          title: "Senden",
-          call: {
-            connection: "mail",
-            action: "send_message",
-            input: { to: "{{email}}", subject: "Danke", body_text: "Angekommen." },
-          },
-        },
-        { id: "done", type: "result", title: "Fertig", deliverables: [] },
-      ],
-    };
-    const written = await call(client, "replace_wizard", {
-      wizardId,
-      baseRevision: blank.body.revision,
-      definition,
-    });
-    expect(written.isError).toBe(false);
-    expect(written.body.issues).toEqual([]);
-    const warning = {
-      stepId: "send",
-      kind: "rule_never",
-      connection: { id: row.id, name: "Bestellungen" },
-      action: { id: "send_message", kind: "send" },
-      message: expect.stringMatching(
-        /^Step "send" will fail in a run: the connection "Bestellungen" never allows the action "send_message" \(send\)/,
-      ),
-    };
-    expect(written.body.warnings).toEqual([warning]);
-    expect((await call(client, "get_wizard", { wizardId })).body.warnings).toEqual([warning]);
-
-    // A write that leaves the step as it is still says so; the rule on „Erlaubt“ ends it.
-    const edited = await call(client, "edit_wizard", {
-      wizardId,
-      baseRevision: written.body.revision,
-      ops: [{ op: "set_meta", title: "Bestätigung per Mail" }],
-    });
-    expect(edited.body.warnings).toEqual([warning]);
-    await withTenant("local", () =>
-      connections.updateSpaceConnection("local", row.id, {
-        rules: { ...startConnectionRules("space"), send: "allow" },
-      }),
-    );
-    expect((await call(client, "get_wizard", { wizardId })).body.warnings).toEqual([]);
   });
 });

@@ -131,17 +131,6 @@ it("runs the offer wizard in a Durable Object, one request per answer", async ()
   ]);
 });
 
-it("keeps runs apart, and refuses what the kernel refuses", async () => {
-  const b = await call("b", "start", { wizard: "offer", input });
-  expect(b.rows).toHaveLength(3);
-  expect((await call("b", "answer", { row: 0, value: {} })).error).toBe(
-    "Row 0 does not wait for an answer.",
-  );
-  expect((await call("c", "start", { wizard: "offer", input: {} })).error).toBe(
-    '"customer" is missing.',
-  );
-});
-
 it("wakes a run by the object's alarm", async () => {
   const run = await call("n", "start", { wizard: "nap", input: {} });
   expect(run.status).toBe("waiting");

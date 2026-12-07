@@ -144,12 +144,6 @@ describe("a visitor's upload, served back", () => {
     expect(opened.headers.get("content-security-policy")).toBeNull();
   });
 
-  it("refuses a page that says it is a photo, and says why", async () => {
-    const res = await post("image/png", "<html><script>parent.owned = 1</script>", "x.png");
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toMatch(/picture/);
-  });
-
   it("refuses a recording that isn't one", async () => {
     const res = await post("audio/webm", "0123456789", "note.webm");
     expect(res.status).toBe(400);

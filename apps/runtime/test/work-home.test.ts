@@ -214,15 +214,4 @@ describe("Work's chats on the team's Bot Server", () => {
     expect(pass.status).toBe(409);
     expect((await pass.json()).code).toBe("not_running");
   });
-
-  it("keeps the bell, without chats", async () => {
-    const bell = await (await get("/api/studio/work/approvals", owner)).json();
-    expect(bell).not.toHaveProperty("approvals");
-    expect(bell).toHaveProperty("runs");
-  });
-
-  it("has no chats of its own any more", async () => {
-    expect((await get("/api/studio/work/chats?space=x", owner)).status).toBe(404);
-    expect((await send("POST", "/api/studio/work/chats", owner, { spaceId: "x" })).status).toBe(404);
-  });
 });

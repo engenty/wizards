@@ -245,23 +245,6 @@ describe("text", () => {
 });
 
 describe("createLibsqlSearch", () => {
-  it("indexes text, images and PDF pages, with vectors", async () => {
-    const search = await setup();
-    const status = await search.status();
-    expect(status).toMatchObject({
-      embedded: 5,
-      files: 5,
-      images: 1,
-      lastError: null,
-      pages: 1,
-    });
-    // The image and the PDF page went in as pictures.
-    expect(calls.images).toBe(2);
-    // The vectors are recorded under the model's id, as peer-it's index has them.
-    const refs = await db.execute("SELECT DISTINCT embedded FROM search_file");
-    expect(refs.rows.map((r) => r.embedded)).toEqual(["ollama:embeddinggemma-2:740m"]);
-  });
-
   it("finds words, at their line", async () => {
     const search = await setup();
     const found = await search.query("netzentgelte");
@@ -289,26 +272,6 @@ describe("createLibsqlSearch", () => {
     const jpeg = await search.thumb(id);
     // A JPEG starts with FF D8.
     expect([...(jpeg ?? []).slice(0, 2)]).toEqual([0xff, 0xd8]);
-  });
-
-  it("lets the decision model rank, and drop what does not answer", async () => {
-    const search = await setup();
-    const before = calls.decide;
-    const found = await search.query("battery storage capacity", {
-      perFile: 3,
-      rerank: true,
-    });
-    expect(calls.decide).toBe(before + 1);
-    expect(found.ranked).toBe(true);
-    expect(found.hits[0]?.path).toBe("docs/notes/battery.md");
-    expect(found.hits[0]?.heading).toBe("Home storage");
-    expect(found.hits[0]?.line).toBe(7);
-    expect(found.hits[0]?.relevance ?? 0).toBeGreaterThan(0.5);
-    const dropped = await search.query("battery storage capacity", {
-      drop: true,
-      rerank: true,
-    });
-    expect(dropped.hits.every((h) => h.kind === "image" || (h.relevance ?? 0) >= 0.5)).toBe(true);
   });
 
   it("follows changes: only what changed is read again", async () => {

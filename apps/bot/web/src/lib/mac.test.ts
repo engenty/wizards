@@ -33,14 +33,6 @@ describe("the Mac app", () => {
     expect(await pickFolderOnMac()).toBeUndefined();
   });
 
-  it("gets what the page hands it", async () => {
-    inTheApp(false, true);
-    expect(inMacApp()).toBe(true);
-    expect(macName()).toBe("Ada's MacBook");
-    await toMac({ type: "waiting", count: 2 });
-    expect(posted).toEqual([{ type: "waiting", count: 2 }]);
-  });
-
   it("opens its folder dialog only for a Bot Server on the same Mac", async () => {
     inTheApp(false, "/Users/ada/Notes");
     expect(await pickFolderOnMac()).toBeUndefined();

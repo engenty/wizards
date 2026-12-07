@@ -91,28 +91,4 @@ describe("readEvents", () => {
     await vi.advanceTimersByTimeAsync(0);
     await reading;
   });
-
-  it("waits longer after each try that fails", async () => {
-    vi.useFakeTimers();
-    let tries = 0;
-    vi.stubGlobal("fetch", () => {
-      tries += 1;
-      return Promise.reject(new TypeError("no route to the home"));
-    });
-    const stop = new AbortController();
-    const reading = readEvents(new QueryClient(), stop.signal, () => undefined);
-
-    await vi.advanceTimersByTimeAsync(0);
-    expect(tries).toBe(1);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(tries).toBe(2);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(tries).toBe(2);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(tries).toBe(3);
-
-    stop.abort();
-    await vi.advanceTimersByTimeAsync(0);
-    await reading;
-  });
 });

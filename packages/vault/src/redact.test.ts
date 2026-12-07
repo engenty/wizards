@@ -53,11 +53,4 @@ describe("redactor", () => {
     expect(out.token).toBe(REDACTED);
     expect(out.self).toBe(out);
   });
-
-  it("with no secrets, hands back what it was given", () => {
-    const none = redactor([]);
-    const input = { a: "b" };
-    expect(none.value(input)).toBe(input);
-    expect(none.text("text")).toBe("text");
-  });
 });

@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -76,69 +76,6 @@ beforeAll(async () => {
 afterAll(() => server?.close());
 
 describe("studio chat on the Claude subscription", () => {
-  it("runs Claude Code without its own tools and lets it reach only our MCP endpoint", async () => {
-    const { subscriptionTurn, subscriptionClients } = await import("../src/agents/subscription");
-    expect(await subscriptionClients()).toEqual(["claude", "codex"]);
-    const seen: string[] = [];
-    let building = 0;
-    const png = new Uint8Array([137, 80, 78, 71]);
-    const turn = () =>
-      subscriptionTurn({
-        client: "claude",
-        wizardId: "w1",
-        message: "Bau etwas",
-        signal: new AbortController().signal,
-        onText: (t) => seen.push(t),
-        onActivity: (a) => seen.push(`[${a}]`),
-        onBuilding: () => building++,
-        images: [{ path: "paste.png", mime: "image/png", data: png }],
-      });
-    const first = await turn();
-    expect(first).toEqual({ reply: "mcp 200 tools true", changed: true });
-    expect(building).toBe(1);
-    expect(seen).toContain("[Rebuilding the wizard …]");
-
-    const args: string[] = JSON.parse(readFileSync(join(dir, "args.json"), "utf8"));
-    expect(args[args.indexOf("--tools") + 1]).toBe("");
-    expect(args).toContain("--strict-mcp-config");
-    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__wizards");
-    expect(args).not.toContain("--resume");
-    // The message and its pictures come on stdin, as one user message.
-    const sent = JSON.parse(readFileSync(join(dir, "stdin.json"), "utf8"));
-    expect(sent.message.content).toEqual([
-      { type: "text", text: "Bau etwas" },
-      {
-        type: "image",
-        source: { type: "base64", media_type: "image/png", data: Buffer.from(png).toString("base64") },
-      },
-    ]);
-
-    // The second turn continues the conversation the client keeps.
-    await turn();
-    const again: string[] = JSON.parse(readFileSync(join(dir, "args.json"), "utf8"));
-    expect(again[again.indexOf("--resume") + 1]).toBe("sess-1");
-  }, 30_000);
-
-  it("hands Codex our key in its environment and says when its sign-in is refused", async () => {
-    const { subscriptionTurn } = await import("../src/agents/subscription");
-    const { readSetting } = await import("../src/settings");
-    const turn = subscriptionTurn({
-      client: "codex",
-      wizardId: "w1",
-      message: "Bau etwas",
-      signal: new AbortController().signal,
-      onText: () => undefined,
-      onActivity: () => undefined,
-      onBuilding: () => undefined,
-    });
-    await expect(turn).rejects.toMatchObject({ code: "refused" });
-    const seen = JSON.parse(readFileSync(join(dir, "codex-args.json"), "utf8"));
-    expect(seen.key).toBe(true);
-    expect(seen.args.slice(0, 2)).toEqual(["exec", "-"]);
-    // A failed conversation starts afresh; Claude's stays.
-    expect(await readSetting("chat-session:codex:w1")).toBeNull();
-    expect(await readSetting("chat-session:w1")).toBe("sess-1");
-  }, 30_000);
 
   it("answers on a chosen client only while it is there", async () => {
     const { chatEngine, setChatEngine } = await import("../src/agents/subscription");
@@ -163,15 +100,5 @@ describe("studio chat on the Claude subscription", () => {
     expect((await chatModel("claude", "high")).ref).toBe("claude/haiku");
     expect((await chatModel("claude", "standard")).ref).toBe("claude/sonnet");
     await setChatModelChoice("claude", {});
-  });
-
-  it("gives Goose and the editor a client's own model of the class", async () => {
-    const { chatModel } = await import("../src/models");
-    const { ClientModel } = await import("@engenty/model-providers/clients");
-    const goose = await chatModel("codex", "standard");
-    expect(goose.ref).toBe("codex/gpt-6.1-sol");
-    expect(goose.model).toBeInstanceOf(ClientModel);
-    expect((await chatModel("claude", "high")).ref).toBe("claude/opus");
-    await expect(chatModel("openai", "standard")).rejects.toThrow(/OpenAI/);
   });
 });

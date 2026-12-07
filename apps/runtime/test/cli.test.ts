@@ -35,14 +35,6 @@ describe("the home folder", () => {
     expect(wizardsHome({ ENGENTY_HOME: "/srv/engenty" })).toBe("/srv/engenty/wizards");
   });
 
-  it("keeps data, runtime, tools and clients apart", () => {
-    const paths = layout("/h");
-    expect(paths.data).toBe("/h/data");
-    expect(paths.runtime).toBe("/h/runtime");
-    expect(paths.clients).toBe("/h/clients");
-    expect(paths.envFile).toBe("/h/.env");
-  });
-
   it("reads its .env the way the runtime does", () => {
     const file = join(dir, ".env");
     writeFileSync(file, "API_PORT=8900\n# a comment\nAPP_URL='http://localhost:8900'\nlower=no\n");

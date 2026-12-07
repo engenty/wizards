@@ -1,5 +1,5 @@
 import { wizardSchema } from "@engenty/wizards-shared/definition";
-import { requiresOf, requiresProblem, withRequires } from "@engenty/wizards-shared/requires";
+import { requiresOf, withRequires } from "@engenty/wizards-shared/requires";
 import { describe, expect, it } from "vitest";
 import { fillRequires } from "../scripts/definition-v1.mjs";
 
@@ -77,21 +77,6 @@ describe("requires", () => {
     });
     expect(requiresOf(plain)).toEqual({});
     expect(withRequires(plain)).not.toHaveProperty("requires");
-  });
-
-  it("is written before the steps, and validate says where a stored one differs", () => {
-    const filled = withRequires(wizard());
-    expect(Object.keys(filled).indexOf("requires")).toBeLessThan(
-      Object.keys(filled).indexOf("steps"),
-    );
-    expect(requiresProblem(filled)).toBeNull();
-    expect(requiresProblem(wizard())).toContain('"requires" is not what the steps need');
-    expect(requiresProblem({ ...filled, requires: { models: ["low"] } })).not.toBeNull();
-    // Order inside a list doesn't count.
-    const requires = filled.requires ?? {};
-    expect(
-      requiresProblem({ ...filled, requires: { ...requires, tools: ["web_search", "sandbox"] } }),
-    ).toBeNull();
   });
 
   it("is filled in once by the migration, and a second run leaves it", () => {

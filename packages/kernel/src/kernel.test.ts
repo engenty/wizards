@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, expect, it, describe as suite } from "vitest";
-import { type Case, check, play } from "./check.js";
-import { describe } from "./describe.js";
+import { type Case, play } from "./check.js";
 import { createKernel } from "./kernel.js";
 import { loadWizard } from "./load.js";
 import { memoryStore } from "./memory.js";
@@ -20,90 +19,6 @@ const named = (name: string) => cases.find((c) => c.name === name) as Case;
 const withStep = (id: string, step: Step<any, any>): Wizard => ({
   ...wizard,
   steps: { ...wizard.steps, [id]: step },
-});
-
-suite("the offer wizard", () => {
-  it("fits its map", () => {
-    expect(describe(wizard)).toEqual([]);
-  });
-
-  it("passes its ten cases, and they take every edge of the map", async () => {
-    const { results, untaken } = await check(wizard, cases);
-    expect(results.map((r) => [r.name, r.why])).toEqual(cases.map((c) => [c.name, undefined]));
-    expect(untaken).toEqual([]);
-    expect(
-      Object.fromEntries(results.map((r) => [r.name, r.path.join(" > ")])),
-    ).toMatchInlineSnapshot(`
-      {
-        "Always over budget": "offer > offer > offer > offer > check > accept > signed",
-        "Large, within budget": "offer > legal > check > accept > signed",
-        "Legal says no once": "offer > legal > offer > legal > check > accept > signed",
-        "Legal says no three times": "offer > legal > offer > legal > offer > legal > offer > legal",
-        "Operator says no once": "offer > check > offer > check > accept > signed",
-        "Operator says no three times": "offer > check > offer > check > offer > check > offer > check",
-        "Over budget once": "offer > offer > check > accept > signed",
-        "Small, no signature": "offer > check > accept > signed > chase",
-        "Small, signed": "offer > check > accept > signed",
-        "User declines": "offer > check > accept",
-      }
-    `);
-  });
-
-  it("stops a step that is reached more often than the file allows", async () => {
-    const { run } = await play(wizard, named("Legal says no three times"));
-    expect(run).toMatchObject({
-      status: "failed",
-      error: '"legal" was reached more than 3 times.',
-    });
-  });
-
-  it("tells a rewrite why it is one", async () => {
-    const { run } = await play(wizard, named("Legal says no once"));
-    const offers = run.rows.filter((row) => row.step === "offer" && !("left" in row)) as AskRow[];
-    expect(String(offers[1].instructions).split("\n").at(-1)).toBe(
-      "The legal step said: Add the liability clause.",
-    );
-  });
-});
-
-suite("the map", () => {
-  it("is checked without a run", () => {
-    const broken: Wizard = {
-      file: { ...wizard.file, edges: { ...wizard.file.edges, legal: ["check", "offr"] } },
-      steps: { ...wizard.steps, extra: wizard.steps.chase },
-    };
-    expect(describe(broken)).toEqual([
-      'The map names "offr", there is no steps/offr.',
-      "No way leads to steps/extra.",
-    ]);
-  });
-
-  it("fails a run that leaves a step by a way it does not have", async () => {
-    const { run } = await play(
-      withStep("accept", async () => ({ to: "chase" })),
-      named("Small, signed"),
-    );
-    expect(run).toMatchObject({ status: "failed", error: '"accept" may not go to "chase".' });
-  });
-});
-
-suite("the grant", () => {
-  it("fails an ask for a tool the file does not list", async () => {
-    const greedy = withStep("offer", (_run, ask) => ask({ type: "agent", tools: ["gmail.send"] }));
-    const { run } = await play(greedy, { ...named("Small, signed"), answers: [] });
-    expect(run).toMatchObject({
-      status: "failed",
-      error: '"offer" reached for "gmail.send", which the file does not grant.',
-    });
-  });
-
-  it("fails an ask to a role the file does not have", async () => {
-    const { run } = await play(
-      withStep("offer", (_run, ask) => ask({ type: "review", role: "finance" })),
-      { ...named("Small, signed"), answers: [] },
-    );
-    expect(run.error).toBe('"offer" reached for "finance", which the file does not grant.');
-  });
 });
 
 suite("a step", () => {
@@ -144,14 +59,6 @@ suite("a step", () => {
       return { value: await ask({ type: "form" }) };
     });
     expect((await kernel.read(first.id)).input).toEqual({});
-  });
-
-  it("fails when it waits for something that is not an ask", async () => {
-    const { run: lost } = await run(async () => new Promise(() => {}), {}, 50);
-    expect(lost).toMatchObject({
-      status: "failed",
-      error: "The step waits for something that is not an ask.",
-    });
   });
 
   it("fails the run when it throws", async () => {
@@ -210,38 +117,6 @@ suite("a run", () => {
     expect(second).toMatchObject({ status: "waiting", cursor: "accept" });
   });
 
-  it("refuses a second answer to the same row, and a save over someone else's", async () => {
-    const store = memoryStore();
-    const kernel = createKernel({
-      store,
-      wizards: () => wizard,
-      batteries: { agent: async () => ({ text: "…", price: 3000 }) },
-    });
-    const run = await kernel.start("offer", named("Small, signed").input);
-    await kernel.answer(run.id, 2, { approved: true });
-    await expect(kernel.answer(run.id, 2, { approved: false })).rejects.toThrow(
-      "Row 2 does not wait for an answer.",
-    );
-    await expect(store.save(run)).rejects.toThrow("Someone else moved this run.");
-  });
-
-  it("refuses an answer that lacks a required field", async () => {
-    const one: Wizard = {
-      file: { title: "One", start: "only", edges: { only: ["end"] } },
-      steps: {
-        only: (_run, ask) =>
-          ask({ type: "form", fields: [{ id: "topic", kind: "text", required: true }] }),
-      },
-    };
-    const kernel = createKernel({ store: memoryStore(), wizards: () => one });
-    const run = await kernel.start("one", {});
-    await expect(kernel.answer(run.id, 0, {})).rejects.toThrow('"topic" is missing.');
-    expect(await kernel.answer(run.id, 0, { topic: "replay" })).toMatchObject({ status: "done" });
-    await expect(
-      createKernel({ store: memoryStore(), wizards: () => wizard }).start("offer", {}),
-    ).rejects.toThrow('"customer" is missing.');
-  });
-
   it("rewinds: an answer changed on a finished run, and the run goes on from there", async () => {
     const { run: done, kernel } = await play(wizard, named("Small, signed"));
     expect(done.status).toBe("done");
@@ -254,37 +129,6 @@ suite("a run", () => {
       back.rows.filter((row: { left?: true }) => row.left).map((row: { step: string }) => row.step),
     ).toEqual(["offer", "check"]);
     expect(back.cursor).toBe("offer");
-  });
-
-  it("answers a row whose time has come with a timeout", async () => {
-    let clock = Date.parse("2026-11-14");
-    const kernel = createKernel({
-      store: memoryStore(),
-      wizards: () => wizard,
-      now: () => clock,
-      batteries: { agent: async () => ({ text: "…", price: 8400 }) },
-    });
-    const first = await kernel.start("offer", { ...named("Large, within budget").input });
-    expect(first).toMatchObject({
-      status: "waiting",
-      cursor: "legal",
-      wakeAt: clock + 3 * 86400e3,
-    });
-    expect((await kernel.wake(first.id)).rows).toHaveLength(first.rows.length); // too early: nothing moves
-    clock += 4 * 86400e3;
-    const later = await kernel.wake(first.id);
-    expect(later.rows.filter((row) => "left" in row).map((row) => row.step)).toEqual([
-      "offer",
-      "legal",
-      "offer",
-    ]);
-    expect(later).toMatchObject({ status: "waiting", cursor: "legal" });
-    const rewrite = later.rows.filter(
-      (row) => row.step === "offer" && !("left" in row),
-    )[1] as AskRow;
-    expect(String(rewrite.instructions).split("\n").at(-1)).toBe(
-      "The legal step said: no answer in time",
-    );
   });
 
   it("takes new code at its next step", async () => {

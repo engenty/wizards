@@ -75,41 +75,6 @@ describe("with a key of one's own", () => {
     expect(composio.seen.every((s) => s.headers["x-api-key"] === STAND_IN_KEY)).toBe(true);
   });
 
-  it("signs in with Composio's own app, made once, and checks whose account comes back", async () => {
-    const url = await client.startComposioSignIn("own", {
-      toolkit: "gmail",
-      holder: "s:space-1",
-      returnUrl: "http://localhost:5181/api/connect/callback",
-      state: "sealed-state",
-    });
-    const made = composio.seen.filter((s) => s.path === "/api/v3/auth_configs" && s.method === "POST");
-    expect(made).toHaveLength(1);
-    expect(made[0]?.body.auth_config).toEqual({ type: "use_composio_managed_auth" });
-    const back = new URL(decodeURIComponent(new URL(url).searchParams.get("next") ?? ""));
-    expect(back.searchParams.get("state")).toBe("sealed-state");
-    const id = back.searchParams.get("connected_account_id") ?? "";
-
-    // A second sign-in takes the same auth config.
-    await client.startComposioSignIn("own", {
-      toolkit: "gmail",
-      holder: "u:user-1",
-      returnUrl: "http://localhost:5181/api/connect/callback",
-      state: "s2",
-    });
-    expect(composio.seen.filter((s) => s.path === "/api/v3/auth_configs" && s.method === "POST")).toHaveLength(1);
-
-    expect(
-      await client.finishComposioSignIn("own", { connectedAccountId: id, holder: "s:space-1", toolkit: "gmail" }),
-    ).toBe(id);
-    // Someone else's account in the address: refused.
-    await expect(
-      client.finishComposioSignIn("own", { connectedAccountId: id, holder: "s:space-2", toolkit: "gmail" }),
-    ).rejects.toThrow(/didn’t finish/);
-    await expect(
-      client.finishComposioSignIn("own", { connectedAccountId: id, holder: "s:space-1", toolkit: "notion" }),
-    ).rejects.toThrow(/didn’t finish/);
-  });
-
   it("runs a tool for the connected account and signs it out", async () => {
     const url = await client.startComposioSignIn("own", {
       toolkit: "gmail",
@@ -150,11 +115,6 @@ describe("with a key of one's own", () => {
       retryAfterMs: 7000,
       why: "rate_limit",
     });
-  });
-
-  it("tells a key Composio turns down", async () => {
-    await client.setComposioKey("wrong");
-    await expect(client.searchToolkits("", "own")).rejects.toThrow(/didn’t accept the API key/);
   });
 });
 

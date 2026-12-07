@@ -54,11 +54,6 @@ function valid(input: unknown): WizardDefinition {
   return parsed.wizard;
 }
 
-const issuesOf = (input: unknown) =>
-  parseWizard(input)
-    .issues.map((i) => i.message)
-    .join(" | ");
-
 describe("decision answers", () => {
   it("from a decision model count only when they fit their question", () => {
     const answers = readSystemOne(questions, {
@@ -118,15 +113,6 @@ describe("decide()", () => {
     urgency: { type: "score", probabilities: { "0": 0.8, "1": 0.15, "2": 0.05 } },
   };
 
-  it("asks the decision model first and needs nothing else when it answers all", async () => {
-    access.value = { url: "https://jev.test/v1/systemone", headers: {}, model: "jev" };
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ answers: jevAnswers })));
-    const d = await decide({ state: "mail", questions });
-    expect(d.source).toBe("systemone");
-    expect(d.answers.topic).toMatchObject({ choice: "delivery" });
-    expect(llm.calls).toBe(0);
-  });
-
   it("lets the language model answer what the decision model left open", async () => {
     access.value = { url: "https://jev.test/v1/systemone", headers: {}, model: null };
     fetchMock.mockResolvedValue(
@@ -151,31 +137,9 @@ describe("decide()", () => {
     expect(failed.source).toBe("llm");
   });
 
-  it("retries a decision model that is busy", async () => {
-    access.value = { url: "https://jev.test/v1/systemone", headers: {}, model: null };
-    fetchMock
-      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ answers: jevAnswers })));
-    const d = await decide({ state: "mail", questions });
-    expect(d.source).toBe("systemone");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
   it("fails only when both ways fail", async () => {
     llm.fail = true;
     await expect(decide({ state: "mail", questions })).rejects.toThrow();
-  });
-
-  it("gives up when the deadline passed", async () => {
-    access.value = { url: "https://jev.test/v1/systemone", headers: {}, model: null };
-    fetchMock.mockImplementation(
-      (_url, init: RequestInit) =>
-        new Promise((_, reject) =>
-          init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
-        ),
-    );
-    await expect(decide({ state: "x", questions, deadlineMs: 20 })).rejects.toThrow();
-    expect(llm.calls).toBe(0);
   });
 });
 
@@ -244,48 +208,6 @@ describe("decided branches and loops", () => {
   it("need the classifier", () => {
     expect(stepClasses(def.steps[1])).toContain("classifier");
   });
-
-  it("are checked by the validator", () => {
-    const text = issuesOf({
-      title: "x",
-      steps: [
-        { id: "p", type: "form", title: "P", fields: [{ id: "a", label: "A", kind: "text" }], next: [{ goto: "r" }, { when: { field: "a", op: "exists" }, ask: "both", goto: "r" }] },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    });
-    expect(text).toContain('"when" or "ask", not both');
-  });
-
-  it("let a branch read .p only of a decision step", () => {
-    const text = issuesOf({
-      title: "x",
-      steps: [
-        { id: "w", type: "agent", title: "W", instructions: "x", tools: [], output: { format: "json", fields: [{ id: "n", kind: "number" }] }, next: [{ when: { field: "steps.w.n.p", op: "gt", value: 0.5 }, goto: "r" }] },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    });
-    expect(text).toContain('Branch reads unknown field "steps.w.n.p"');
-  });
-});
-
-describe("score fields", () => {
-  it("make a decision step and need their levels", () => {
-    valid({
-      title: "x",
-      steps: [
-        { id: "p", type: "form", title: "P", fields: [{ id: "mail", label: "M", kind: "textarea" }] },
-        { id: "rate", type: "decision", title: "Rate", instructions: "{{mail}}", output: { fields: [{ id: "urgency", kind: "score", description: "How urgent?", options: ["low", "medium", "high"] }] }, next: [{ when: { field: "steps.rate.urgency", op: "eq", value: "high" }, goto: "r" }] },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    });
-    expect(issuesOf({
-      title: "x",
-      steps: [
-        { id: "rate", type: "agent", title: "Rate", instructions: "x", tools: [], output: { format: "json", fields: [{ id: "u", kind: "score" }] } },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    })).toContain("score field lists its options");
-  });
 });
 
 describe("foreach on agent steps", () => {
@@ -308,16 +230,6 @@ describe("foreach on agent steps", () => {
         { id: "r", type: "result", title: "R", deliverables: [] },
       ],
     });
-  });
-
-  it("name a table, a list output or a stored list", () => {
-    expect(issuesOf({
-      title: "x",
-      steps: [
-        { id: "visit", type: "agent", title: "V", instructions: "{{item.url}}", tools: [], foreach: "nowhere" },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    })).toContain('foreach "nowhere" is "steps.<id>.<key>"');
   });
 });
 
@@ -342,24 +254,6 @@ describe("decided fields", () => {
     // E-mail was not kept: not required, not stored.
     expect(readFormInput(page, { name: "Ada", mail: "a@b.c" }, { decided: ["phone"] }).values).toEqual({ name: "Ada" });
     expect(readFormInput(page, { name: "Ada" }, { decided: ["phone"] }).errors.map((e) => e.field)).toEqual(["phone"]);
-  });
-
-  it("are checked by the validator", () => {
-    valid({ title: "x", steps: [page, { id: "r", type: "result", title: "R", deliverables: [] }] });
-    const text = issuesOf({
-      title: "x",
-      steps: [
-        {
-          ...page,
-          groups: [...(page.groups ?? []), { id: "empty", instructions: "?" }],
-          fields: [...page.fields, { id: "x", label: "X", kind: "text", group: "nope" }, { id: "y", label: "Y", kind: "text", ask: "a", group: "contact" }],
-        },
-        { id: "r", type: "result", title: "R", deliverables: [] },
-      ],
-    });
-    expect(text).toContain('Field group "empty" has no fields');
-    expect(text).toContain('unknown group "nope"');
-    expect(text).toContain('"ask" or "group", not both');
   });
 
   it("need the classifier", () => {

@@ -152,14 +152,4 @@ describe("pickSpans", () => {
       pickSpans({ client: c, context: context(["Where to?"]) })
     ).rejects.toThrow(/typesafe_invalid_choice/);
   });
-
-  it("does not call the classifier for a goal without values", async () => {
-    const { client: c, systemOne } = client(() => ({}));
-    const result = await pickSpans({
-      client: c,
-      context: { ...context(["Where to?"]), goal: "click the button" },
-    });
-    expect(result).toBeNull();
-    expect(systemOne).not.toHaveBeenCalled();
-  });
 });

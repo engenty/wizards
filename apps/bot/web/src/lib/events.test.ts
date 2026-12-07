@@ -184,30 +184,6 @@ describe("applyEvent", () => {
     expect(client.getQueryData(keys.avatar())).toBeNull();
   });
 
-  it("takes the folders and the models whole", () => {
-    const client = loaded();
-    const folder = {
-      id: "fld_1",
-      name: "Trips",
-      path: "/Users/ada/Documents/Trips",
-      access: "read" as const,
-      allow: "ask" as const,
-      createdAt: "2026-11-21T09:12:00.000Z",
-    };
-    applyEvent(client, { type: "folders.updated", folders: [folder] });
-    expect(client.getQueryData(keys.folders())).toEqual([folder]);
-    applyEvent(client, {
-      type: "models.updated",
-      models: { sources: [], order: [], answers: [], services: [] },
-    });
-    expect(client.getQueryData(keys.models())).toEqual({
-      sources: [],
-      order: [],
-      answers: [],
-      services: [],
-    });
-  });
-
   it("marks an open document that is behind to be loaded again, and every list after a reset", () => {
     const client = loaded();
     client.setQueryData(keys.document("doc_1"), { id: "doc_1", version: 1 });

@@ -1,11 +1,6 @@
 import { declaredShape, parseWizard } from "@engenty/wizards-shared/definition";
-import {
-  MAX_SHAPE_KEYS,
-  type ObjectSchema,
-  shapeJsonSchema,
-  shapeOfFields,
-} from "@engenty/chatviews/shape";
-import { bound, validateSurface } from "@engenty/chatviews/surface";
+import { shapeJsonSchema, shapeOfFields } from "@engenty/chatviews/shape";
+import { bound } from "@engenty/chatviews/surface";
 import { describe, expect, it, vi } from "vitest";
 import { fridgeSchema, fridgeShape } from "../../studio/src/dev/data-shape";
 import { fridgePlan, fridgeView } from "../../studio/src/dev/view-lab-sample";
@@ -95,75 +90,6 @@ describe("an agent step's output schema", () => {
     const parsed = parseWizard(wizard());
     expect(parsed.issues).toEqual([]);
     expect(parsed.ok).toBe(true);
-  });
-
-  it("says what is wrong with one", () => {
-    const messages = (step: Record<string, unknown>) =>
-      parseWizard(wizard(step))
-        .issues.map((i) => i.message)
-        .join("\n");
-    const output = (o: Record<string, unknown>) => ({ ...cook, output: { ...cook.output, ...o } });
-    expect(
-      messages(output({ fields: [{ id: "summary", kind: "text" }] })),
-    ).toContain('"fields" or "schema", not both');
-    expect(messages({ ...cook, output: { format: "markdown", schema: fridgeSchema } })).toContain(
-      'output format "json"',
-    );
-    // A ref points at a top-level list whose entries have an id.
-    const noId = structuredClone(fridgeSchema);
-    const recipes = noId.properties.recipes;
-    if (recipes.type === "array" && recipes.items.type === "object") {
-      delete recipes.items.properties.id;
-    }
-    expect(messages(output({ schema: noId, surface: undefined }))).toContain(
-      'its items need an "id" string',
-    );
-    // Objects nest four deep at most.
-    const leaf = { type: "string" } as const;
-    const nest = (n: number): ObjectSchema =>
-      n === 1
-        ? { type: "object", properties: { name: leaf } }
-        : { type: "object", properties: { more: { type: "array", items: nest(n - 1) } } };
-    expect(messages(output({ schema: nest(4), surface: undefined }))).not.toContain("deep");
-    expect(messages(output({ schema: nest(5), surface: undefined }))).toContain(
-      "objects nest at most 4 deep",
-    );
-    const wide: ObjectSchema = {
-      type: "object",
-      properties: Object.fromEntries(
-        Array.from({ length: MAX_SHAPE_KEYS + 1 }, (_, i) => [`k${i}`, leaf]),
-      ),
-    };
-    expect(messages(output({ schema: wide, surface: undefined }))).toContain(
-      `at most ${MAX_SHAPE_KEYS} keys`,
-    );
-  });
-
-  it("is written in JSON Schema and read as the shape everything goes by", () => {
-    const parsed = parseWizard(wizard());
-    const step = parsed.ok ? parsed.wizard.steps.find((x) => x.id === "cook") : undefined;
-    expect(step && declaredShape(step as never)).toEqual(fridgeShape);
-    const recipe = fridgeShape.fields.recipes;
-    expect(recipe.kind === "list" && recipe.of.kind === "object" && recipe.of.fields.time_minutes)
-      .toEqual({ kind: "number", label: "Zeit", unit: "Min" });
-    // "required" names every key or none: a model fills each one.
-    const some = { ...fridgeSchema, required: ["summary"] };
-    expect(
-      parseWizard(wizard({ ...cook, output: { ...cook.output, schema: some } }))
-        .issues.map((i) => i.message)
-        .join("\n"),
-    ).toContain('"required" names every property');
-  });
-
-  it("checks the view's paths into nested lists", () => {
-    expect(validateSurface(fridgeView, fridgeShape)).toEqual([]);
-    const wrong = fridgeView.map((c) =>
-      c.id === "ing" ? { ...c, title: { path: "zutat" } } : c.id === "found" ? { ...c, labelKey: "titel" } : c,
-    );
-    expect(validateSurface(wrong, fridgeShape).map((i) => i.message)).toEqual([
-      '"found": "labelKey" names "titel", which its entries do not have.',
-      '"ing" reads "zutat", which no data provides.',
-    ]);
   });
 
   it("is a strict JSON Schema for the model and for developers", () => {

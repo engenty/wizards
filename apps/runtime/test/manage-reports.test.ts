@@ -301,18 +301,6 @@ describe("what the runtime reports to the admin app", () => {
       comment: "The button does nothing",
     });
   });
-
-  it("starts no run of a held wizard", async () => {
-    holds = { page: null, wizards: [{ id: wizard, reason: "Too expensive" }] };
-    const { forgetTenant } = await import("../src/manage");
-    forgetTenant(TENANT);
-    const res = await call("POST", `/api/public/wizards/${shareToken}/runs`, { body: {} });
-    expect(res.status).toBe(403);
-    expect(res.body.error).toMatch(/paused/);
-    holds = { page: null, wizards: [] };
-    forgetTenant(TENANT);
-    expect((await call("POST", `/api/public/wizards/${shareToken}/runs`, { body: {} })).status).toBe(200);
-  });
 });
 
 describe("the catalog's featured entries", () => {

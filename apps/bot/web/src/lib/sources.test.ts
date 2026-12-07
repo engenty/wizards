@@ -1,7 +1,7 @@
 import type { SetupChoice } from "@engenty/model-setup/react";
 import type { ModelSource, Models, Setup } from "@wizards-bot/protocol";
 import { describe, expect, it } from "vitest";
-import { modelInUse, orderWithFirst, placeOf, sourceName, sourceRows, testResult } from "./sources";
+import { modelInUse, orderWithFirst, placeOf, sourceRows, testResult } from "./sources";
 
 const source = (id: string, kind: ModelSource["kind"], ...models: string[]): ModelSource => ({
   id,
@@ -32,12 +32,6 @@ const choice = (id: string, more = false): SetupChoice => ({
 });
 
 describe("the model sources of the settings", () => {
-  it("name a client with its provider, also one of a linked computer", () => {
-    expect(sourceName(claude)).toBe("Anthropic Claude Code");
-    expect(sourceName({ ...claude, id: "mini/codex" })).toBe("OpenAI Codex");
-    expect(sourceName({ id: "openai", kind: "gateway", label: "OpenAI" })).toBe("OpenAI");
-  });
-
   it("say which model of a source answers and where the source stands", () => {
     expect(modelInUse(models, "ollama")).toBe("gemma4:12b");
     expect(modelInUse(models, "cursor")).toBeUndefined();

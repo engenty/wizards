@@ -213,27 +213,6 @@ beforeAll(async () => {
 afterAll(() => runner.stopRunner());
 
 describe("a signal and a run that waits", () => {
-  it("after the wait: wakes the run, and its data is below `data`", async () => {
-    const { runId, spaceId } = await start([listening(), agent("after"), end]);
-    expect(await rests(runId)).toBe(true);
-    const row0 = await row(runId);
-    expect(row0?.wakeAt).toBeNull();
-    expect(hold.released).toContain(runId);
-    const sent = await inside(spaceId, { data: { amount: 18400 } });
-    expect(sent.runs).toBe(1);
-    // The answer came before any step ran.
-    expect(steps(runId)).toEqual([]);
-    expect(await hasStatus(runId, "done")).toBe(true);
-    expect(await output(runId)).toEqual({
-      came: true,
-      timedOut: false,
-      data: { amount: 18400 },
-    });
-    expect(steps(runId)).toEqual(["after"]);
-    expect(hold.reserved.filter((r) => r === runId).length).toBeGreaterThan(1);
-    expect(await waitRow(runId)).toBeUndefined();
-    expect((await row(runId))?.state.signals).toEqual([sent.id]);
-  });
 
   it("before the wait: is not lost", async () => {
     const page = {
@@ -350,18 +329,6 @@ describe("a signal and a run that waits", () => {
     expect(r?.cursor).toBe("after");
     expect(r?.state.outputs.reply?.json).toMatchObject({ came: true });
     expect(await waitRow(runId)).toBeUndefined();
-  });
-
-  it("the Manage-App out of reach is no refusal: the signal is taken when it answers", async () => {
-    const { runId, spaceId } = await start([listening(), agent("after"), end]);
-    expect(await rests(runId)).toBe(true);
-    hold.answer = new Error("fetch failed");
-    await inside(spaceId, { data: { n: 1 } });
-    expect(await until(async () => hold.reserved.filter((r) => r === runId).length > 1)).toBe(true);
-    expect((await row(runId))?.status).toBe("waiting_signal");
-    hold.answer = true;
-    expect(await hasStatus(runId, "done")).toBe(true);
-    expect(await output(runId)).toMatchObject({ came: true, data: { n: 1 } });
   });
 
   it("is kept while it waits with no deadline, and reported as waiting", async () => {

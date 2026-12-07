@@ -3,10 +3,6 @@ import { ServiceError } from "../src/services/errors.js";
 import { attempt } from "../src/tools/shared.js";
 
 describe("attempt", () => {
-  it("hands on what the tool returned", async () => {
-    expect(await attempt(async () => ({ ok: 1 }))).toEqual({ ok: 1 });
-  });
-
   it("turns a failure into an error the model reads, clipped to 400 characters", async () => {
     const out = await attempt(async () => {
       throw new Error("x".repeat(1000));

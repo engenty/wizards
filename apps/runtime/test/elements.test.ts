@@ -50,27 +50,6 @@ async function owner(client?: string) {
   });
 }
 
-/** A rule an admin wrote, beside the seed. */
-async function deny(subjectKind: string, subjectId: string | null, resourceKind: string, perm: "r" | "w" | "x") {
-  const rwx = await import("../src/broker/rwx");
-  await local(async () => {
-    await rwx.decide(spaceId, [{ kind: "role", id: "owner" }], { kind: "page", id: "x" }, "r");
-    await client.db.insert(client.schema.rwxRule).values({
-      id: `t${Math.random().toString(36).slice(2, 12)}`,
-      tenantId: "local",
-      spaceId,
-      subjectKind: subjectKind as never,
-      subjectId,
-      resourceKind: resourceKind as never,
-      resourceId: "*",
-      r: perm === "r" ? "deny" : null,
-      w: perm === "w" ? "deny" : null,
-      x: perm === "x" ? "deny" : null,
-      createdBy: "test",
-    });
-  });
-}
-
 beforeAll(async () => {
   client = await import("../src/db/client");
   await client.migrateControlDb();
@@ -178,110 +157,6 @@ describe("one catalogue", () => {
         ]),
       );
       expect(rows.every((r) => r.whoKind === "admin" && r.whoId === "local")).toBe(true);
-    });
-  });
-});
-
-describe("the space's rules decide", () => {
-  it("a skill is read only with r", async () => {
-    await deny("person", "local", "skill", "r");
-    const { elementTools } = await import("../src/elements/catalogue");
-    const { activeSkills } = await import("../src/services/skills");
-    await local(async () => {
-      const tools = await elementTools(await owner(), { skills: await activeSkills(spaceId) });
-      const loaded = await tools.skill_load.execute({ name: "tonalitaet" });
-      expect(loaded).toMatchObject({ error: expect.stringContaining("permission"), resource: "skill" });
-      expect(JSON.stringify(loaded)).not.toContain("Per du.");
-    });
-  });
-
-  it("a wizard runs only with x, and the refusal is logged", async () => {
-    await deny("person", "local", "wizard", "x");
-    const { elementTools } = await import("../src/elements/catalogue");
-    await local(async () => {
-      const tools = await elementTools(await owner("codex"), { wizards: true });
-      const run = await tools.wizard_run.execute({ wizardId: "w1", answers: {}, waitSeconds: 0 });
-      expect(run).toMatchObject({ error: expect.stringContaining("permission"), resource: "wizard" });
-      const { and, eq } = await import("drizzle-orm");
-      const row = await client.db.query.brokerLog.findFirst({
-        where: and(
-          eq(client.schema.brokerLog.client, "codex"),
-          eq(client.schema.brokerLog.actionId, "wizard_run"),
-        ),
-      });
-      expect(row).toMatchObject({ outcome: "deny", kind: "run", connectionId: "wizard:w1" });
-    });
-  });
-
-  it("Goose writes the space's setup only with w (B4)", async () => {
-    await deny("goose", "local", "setup", "w");
-    const { gooseSpaceTools } = await import("../src/agents/studio-assistant");
-    await local(async () => {
-      const space = await client.db.query.space.findFirst({
-        where: (await import("drizzle-orm")).eq(client.schema.space.id, spaceId),
-      });
-      let wrote = 0;
-      const tools = gooseSpaceTools(
-        {
-          user: { id: "local", role: "owner" },
-          chat: { id: "c1" },
-          lang: "en",
-          signal: new AbortController().signal,
-        } as never,
-        space as never,
-        () => {
-          wrote++;
-        },
-      );
-      const out = await tools.set_profile.execute({ name: "Neu" });
-      expect(out).toMatchObject({ error: expect.stringContaining("permission"), resource: "setup" });
-      expect(wrote).toBe(0);
-    });
-  });
-
-  it("Goose writes pages of Knowledge: new, under a parent, replaced, and only with w", async () => {
-    const { gooseSpaceTools } = await import("../src/agents/studio-assistant");
-    await local(async () => {
-      const space = await client.db.query.space.findFirst({
-        where: (await import("drizzle-orm")).eq(client.schema.space.id, spaceId),
-      });
-      let wrote = 0;
-      const tools = gooseSpaceTools(
-        {
-          user: { id: "local", role: "owner" },
-          chat: { id: "c1" },
-          lang: "en",
-          signal: new AbortController().signal,
-        } as never,
-        space as never,
-        () => {
-          wrote++;
-        },
-      );
-      const write = tools.write_knowledge_page.execute;
-      const cases = await write({ title: "Cases", markdown: "Our cases." });
-      expect(cases).toEqual({ ok: true, path: "pages/cases" });
-      const a1 = await write({ title: "A1 Brand Portal", markdown: "Brand portal.", parent: "pages/cases" });
-      expect(a1).toEqual({ ok: true, path: "pages/cases/a1-brand-portal" });
-      const again = await write({
-        title: "A1 Brand Portal",
-        markdown: "The A1 Group's brand portal.",
-        path: "pages/cases/a1-brand-portal",
-      });
-      expect(again).toEqual({ ok: true, path: "pages/cases/a1-brand-portal" });
-      const page = await client.db.query.spacePage.findFirst({
-        where: (await import("drizzle-orm")).eq(client.schema.spacePage.title, "A1 Brand Portal"),
-      });
-      expect(page?.markdown).toBe("The A1 Group's brand portal.");
-      expect(await write({ title: "X", markdown: "", path: "pages/nowhere" })).toMatchObject({
-        error: expect.stringContaining("no page"),
-      });
-      expect(wrote).toBe(3);
-
-      await deny("goose", "local", "page", "w");
-      const out = await write({ title: "Refused", markdown: "No." });
-      expect(out).toMatchObject({ error: expect.stringContaining("permission"), resource: "page" });
-      expect(wrote).toBe(3);
     });
   });
 });

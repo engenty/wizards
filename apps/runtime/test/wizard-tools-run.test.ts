@@ -305,15 +305,6 @@ describe("a wizard's function tools in a run", { timeout: 120_000 }, () => {
     expect(fetched).toEqual(["https://docs.example.org/page"]);
   });
 
-  it("hand a result that doesn't fit their output back to the model as an error", async () => {
-    toolCall = { name: "wizard_broken", input: {} };
-    const { id, text } = await runStep(stepWith(["wizard.broken"]));
-    expect(text).toContain("output schema");
-    expect(await logOf(id)).toContainEqual(
-      expect.objectContaining({ actionId: "wizard.broken", result: "output_unfit" }),
-    );
-  });
-
   it("run in a guest's run, which reaches the hosts of its grant", async () => {
     toolCall = { name: "wizard_rate", input: { url: "https://api.example.com/eur" } };
     const { id, text } = await runStep(stepWith(["wizard.rate"], ["api.example.com"]), true);

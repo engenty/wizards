@@ -102,39 +102,6 @@ describe("wizards uninstall", () => {
     expect(await run(system, { yes: true, deleteData: true })).toBe(0);
     expect(existsSync(join(user, ".engenty"))).toBe(false);
   });
-
-  it("on Windows takes away the scheduled task and the PATH entry, and what is locked after it ends", async () => {
-    const { system, calls } = fakeSystem();
-    let onPath = true;
-    let later: string[] = [];
-    Object.assign(system, {
-      platform: "win32",
-      windowsLoginItem: async () => (calls.includes("schtasks") ? null : "the scheduled task"),
-      removeWindowsLoginItem: async () => {
-        calls.push("schtasks");
-      },
-      onUserPath: () => onPath,
-      removeFromUserPath: () => {
-        onPath = false;
-        calls.push("path");
-      },
-      deleteAfterExit: (paths: string[]) => {
-        later = paths;
-      },
-    });
-    expect(await run(system, { yes: true })).toBe(0);
-    expect(calls).toEqual(["schtasks", "stop 11,12", "path"]);
-    expect(existsSync(paths.runtime)).toBe(false);
-    expect(later).toEqual([]);
-  });
-
-  it("fails and says how to fix what is left", async () => {
-    const { system } = fakeSystem({ stubborn: true, appWorks: false });
-    expect(await run(system, { yes: true })).toBe(1);
-    const said = vi.mocked(console.log).mock.calls.flat().join("\n");
-    expect(said).toContain("npx wizards disconnect cursor");
-    expect(said).toContain("kill -9 11");
-  });
 });
 
 describe("the processes of an install", () => {

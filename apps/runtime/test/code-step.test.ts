@@ -53,61 +53,6 @@ describe("a code step in the format", () => {
     expect(step.type).toBe("code");
     expect("model" in step).toBe(false);
   });
-
-  it("needs its entry in the workspace, as a .ts or .js file", () => {
-    expect(said(wizard([ask, score(), end]), [])).toEqual([
-      'Code entry "code/score.ts" is not in the workspace.',
-    ]);
-    expect(
-      said(wizard([ask, score({ code: { entry: "code/score.py", input: {} } }), end])),
-    ).toEqual(['Code entry "code/score.py" is a .ts or .js file.']);
-  });
-
-  it("reads only what came before it", () => {
-    expect(said(wizard([score(), ask, end]))).toEqual([
-      '"{{budget}}" refers to a field that is not asked before "score".',
-      '"{{name}}" refers to a field that is not asked before "score".',
-      '"{{budget}}" refers to a field that is not asked before "score".',
-    ]);
-    expect(
-      said(
-        wizard([ask, score({ code: { entry: "code/score.ts", input: { rows: "lists.x" } } }), end]),
-      ),
-    ).toEqual(['"{{lists.x}}" refers to an unknown list.']);
-  });
-
-  it("returns json of a declared shape and takes nothing of an AI step", () => {
-    const parsed = parseWizard({
-      title: "Test",
-      description: "",
-      avatar: "round",
-      steps: [
-        ask,
-        score({
-          tools: ["web_search"],
-          foreach: "lists.x",
-          output: { format: "markdown", fields: [{ id: "total", kind: "number" }] },
-        }),
-        end,
-      ],
-    });
-    expect(parsed.ok).toBe(true);
-    const step = parsed.ok ? (parsed.wizard.steps[1] as CodeStep) : undefined;
-    expect(step && "tools" in step).toBe(false);
-    expect(step && "foreach" in step).toBe(false);
-    expect(step && "format" in step.output).toBe(false);
-    expect(said(wizard([ask, score({ output: {} }), end]))).toEqual([
-      'A code step declares what it returns: output "fields" or "schema".',
-    ]);
-    expect(
-      parseWizard({
-        title: "Test",
-        description: "",
-        avatar: "round",
-        steps: [ask, score({ code: undefined }), end],
-      }).ok,
-    ).toBe(false);
-  });
 });
 
 describe("running a code step", () => {

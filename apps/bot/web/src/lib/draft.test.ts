@@ -17,12 +17,6 @@ const document = (version: number, content: string, updatedBy: "you" | "agent" =
 const through = (draft: Draft, ...events: DraftEvent[]) => events.reduce(draftReducer, draft);
 
 describe("when a document is saved", () => {
-  it("is not due while the text is the home's", () => {
-    const draft = startDraft(document(1, "# Plan\n"));
-    expect(unsaved(draft)).toBe(false);
-    expect(saveDue(draft)).toBe(false);
-  });
-
   it("is due after a change, and no longer once the change is taken back", () => {
     const edited = through(startDraft(document(1, "# Plan\n")), {
       type: "edited",

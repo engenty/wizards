@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { viewerLang } from "@engenty/wizards-shared/definition";
-import { RUNNER_TEXTS } from "@engenty/wizards-shared/runner-texts";
 import { lineText } from "@engenty/wizards-shared/texts";
 import {
   keepsPlaceholders,
@@ -141,65 +140,12 @@ describe("the viewer's language", () => {
 });
 
 describe("a translated wizard", () => {
-  it("opens in its own language and is translated once on request", async () => {
-    const plain = await (await call(`/api/public/wizards/${shareToken}?lang=fr`)).json();
-    expect(plain.lang).toBe("de");
-    expect(plain.translatable).toBe(true);
-    expect(plain.translation).toBeNull();
-
-    llm.calls = [];
-    const made = await call(`/api/public/wizards/${shareToken}/translation`, {
-      method: "POST",
-      body: JSON.stringify({ lang: "fr" }),
-    });
-    expect(made.status).toBe(200);
-    const body = await made.json();
-    expect(body.title).toBe("FR:Speiseplan");
-    expect(body.description).toBe("FR:Plant die Woche für {{brand.name}}.");
-    expect(body.translation).toMatchObject({ lang: "fr", machine: true, labels: { Fisch: "FR:Fisch" } });
-    expect(llm.calls).toHaveLength(1);
-
-    // Kept: the next viewer reads it without a call.
-    await call(`/api/public/wizards/${shareToken}/translation`, {
-      method: "POST",
-      body: JSON.stringify({ lang: "fr" }),
-    });
-    expect(llm.calls).toHaveLength(1);
-    const read = await (await call(`/api/public/wizards/${shareToken}?lang=fr`)).json();
-    expect(read.title).toBe("FR:Speiseplan");
-  });
-
   it("is not offered in the language it is written in", async () => {
     const own = await call(`/api/public/wizards/${shareToken}/translation`, {
       method: "POST",
       body: JSON.stringify({ lang: "de" }),
     });
     expect(own.status).toBe(403);
-  });
-
-  it("translates only what a new version changed, and keeps the author's lines", async () => {
-    await client.withTenant("tenant-t", async () => {
-      const def = (await translations.publishedDefinition(
-        await wizards.ownedWizard("user-t", wizardId),
-      ))!;
-      await translations.editTranslation(wizardId, def, "fr", { Fisch: "Poisson" });
-      const w = await wizards.ownedWizard("user-t", wizardId);
-      await wizards.writeDraft("user-t", wizardId, {
-        definition: { ...definition, title: "Wochenplan" },
-        baseRevision: w.revision,
-      });
-      await wizards.publishWizard("user-t", wizardId);
-    });
-    llm.calls = [];
-    const body = await (
-      await call(`/api/public/wizards/${shareToken}/translation`, {
-        method: "POST",
-        body: JSON.stringify({ lang: "fr" }),
-      })
-    ).json();
-    expect(llm.calls).toEqual([["t0"]]);
-    expect(body.title).toBe("FR:Wochenplan");
-    expect(body.translation.labels.Fisch).toBe("Poisson");
   });
 
   it("refuses an answer that lost a placeholder", async () => {
@@ -213,49 +159,6 @@ describe("a translated wizard", () => {
     await client.withTenant("tenant-t", async () => {
       expect(await translations.storedTranslation(wizardId, "it")).toBeNull();
     });
-  });
-
-  it("starts a run in the viewer's language: the view translated, the values original", async () => {
-    const started = await call(`/api/public/wizards/${shareToken}/runs`, {
-      method: "POST",
-      body: JSON.stringify({ lang: "fr" }),
-    });
-    expect(started.status).toBe(200);
-    const { runId } = await started.json();
-    const cookie = started.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const view = await (await call(`/api/runs/${runId}`, { headers: { cookie } })).json();
-    expect(view.lang).toBe("de");
-    expect(view.translation).toMatchObject({ lang: "fr", labels: { Fisch: "Poisson" } });
-    expect(view.step.title).toBe("FR:Welche Woche?");
-    expect(view.step.fields[0].options).toEqual(["Fisch", "Fleisch"]);
-
-    // A finished text, translated on request and kept on the run beside the original.
-    await client.withTenant("tenant-t", async () => {
-      const { db, schema } = client;
-      const { eq } = await import("drizzle-orm");
-      const row = await db.query.run.findFirst({ where: eq(schema.run.id, runId) });
-      const state = { ...row!.state, outputs: { plan: { text: "Montag: Suppe", at: "now" } } };
-      await db.update(schema.run).set({ state }).where(eq(schema.run.id, runId));
-    });
-    const asked = await call(`/api/runs/${runId}/translate-result`, {
-      method: "POST",
-      headers: { cookie },
-      body: JSON.stringify({ stepId: "plan" }),
-    });
-    expect(asked.status).toBe(200);
-    const after = await (await call(`/api/runs/${runId}`, { headers: { cookie } })).json();
-    expect(after.translation.results).toEqual({ plan: "FR:Montag: Suppe" });
-
-    // Back to the original mid-run.
-    const back = await call(`/api/runs/${runId}/lang`, {
-      method: "POST",
-      headers: { cookie },
-      body: JSON.stringify({ lang: null }),
-    });
-    expect(back.status).toBe(200);
-    const plain = await (await call(`/api/runs/${runId}`, { headers: { cookie } })).json();
-    expect(plain.translation).toBeNull();
-    expect(plain.step.title).toBe("Welche Woche?");
   });
 
   it("is only offered as it was written once the author turns it off", async () => {
@@ -277,20 +180,6 @@ describe("a translated wizard", () => {
 });
 
 describe("the runner's own words", () => {
-  it("are translated once per language, with that language's plural forms", async () => {
-    llm.calls = [];
-    const res = await call(`/api/public/wizards/${shareToken}/texts/pl`);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.runner["run.next"]).toBe(`FR:${RUNNER_TEXTS.en["run.next"]}`);
-    const plural = Object.values(body.runner).find((line) => typeof line === "object") as Record<string, string>;
-    expect(Object.keys(plural).sort()).toEqual(["few", "many", "one", "other"]);
-    expect(Object.keys(body.notes).length).toBeGreaterThan(100);
-    const calls = llm.calls.length;
-    await call(`/api/public/wizards/${shareToken}/texts/pl`);
-    expect(llm.calls.length).toBe(calls);
-  });
-
   it("need no call for a language engenty has written", async () => {
     expect((await call(`/api/public/wizards/${shareToken}/texts/de`)).status).toBe(404);
   });

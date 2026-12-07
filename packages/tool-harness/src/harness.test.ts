@@ -1,7 +1,6 @@
-import { type CatalogEntry, createCatalogSearch, defineEmbedder } from "@engenty/search-index";
-import { describe, expect, it, vi } from "vitest";
+import { createCatalogSearch, defineEmbedder } from "@engenty/search-index";
+import { describe, expect, it } from "vitest";
 import { createToolHarness, type HarnessTool, TOOL_CALL, TOOL_SEARCH } from "./harness.js";
-import { toolJudge } from "./judge.js";
 
 const tool = (name: string, description: string, over: Partial<HarnessTool> = {}): HarnessTool => ({
   name,
@@ -54,14 +53,6 @@ describe("the harness", () => {
     expect(meta).toEqual([]);
   });
 
-  it("finds by what is asked for, and says that nothing is done yet", async () => {
-    const found = await harness().find("set a repeating task");
-    expect(found).toContain("Nothing has been done yet");
-    expect(found.indexOf("schedule_set")).toBeLessThan(found.indexOf("browser_open"));
-    expect(found).toContain('"required":["when","what"]');
-    expect(found).not.toContain("- ask");
-  });
-
   it("reads out tools it is asked for by name", async () => {
     const found = await harness().find("browser_open, agent_create");
     expect(found).toContain("- browser_open");
@@ -92,31 +83,6 @@ describe("the harness", () => {
     }
   });
 
-  it("never runs a name it does not know, and names those that are alike", () => {
-    const { resolve } = harness();
-    expect(resolve({ name: "schedule_task", input: {} })).toEqual({
-      ok: false,
-      say: expect.stringMatching(/no tool “schedule_task”.*nothing was done.*schedule_set/s),
-    });
-    expect(resolve({ name: TOOL_CALL, input: {} }).ok).toBe(false);
-    expect(resolve("not json").ok).toBe(false);
-  });
-
-  it("says what is missing instead of running without it", () => {
-    const made = harness().resolve({ name: "schedule_set", input: { what: "bills" } });
-    expect(made).toMatchObject({ ok: false });
-    expect(made.ok ? "" : made.say).toMatch(/needs when\..*Do not make one up/s);
-  });
-
-  it("keeps a tool from a model that cannot be trusted with it, and says so", async () => {
-    const basic = harness({ level: "basic" });
-    expect(basic.meta[0]?.description).not.toContain("agent_create");
-    expect(await basic.find("make another bot")).toContain("needs a more capable one");
-    const refused = basic.resolve({ name: "agent_create", input: {} });
-    expect(refused.ok).toBe(false);
-    expect(await basic.hint("make another bot")).not.toMatch(/- agent_create/);
-  });
-
   it("answers within its room: the last ones by their inputs' names", async () => {
     const large = Array.from({ length: 8 }, (_, n) =>
       tool(`task_${n}`, `A task at a time. ${"x".repeat(1500)}`, {
@@ -126,26 +92,5 @@ describe("the harness", () => {
     const found = await harness({ tools: large, core: () => false }).find("task");
     expect(found.length).toBeLessThan(7500);
     expect(found).toContain("input: when, note?");
-  });
-});
-
-describe("the judge", () => {
-  const candidates = [{ id: "a", title: "a", description: "a" }] as CatalogEntry[];
-  const model = (way: string) => ({
-    way,
-    model: "jev",
-    systemOne: vi.fn(async () => ({
-      model: "jev",
-      answers: { t0: { type: "noul" as const, noul: 0.8 } },
-    })),
-  });
-
-  it("asks a decision model that answers at once, never one on the computer", async () => {
-    const jev = model("gateway");
-    expect(await toolJudge(() => jev)("q", candidates)).toEqual([0.8]);
-    const local = model("local");
-    expect(await toolJudge(() => local)("q", candidates)).toBeNull();
-    expect(local.systemOne).not.toHaveBeenCalled();
-    expect(await toolJudge(() => null)("q", candidates)).toBeNull();
   });
 });

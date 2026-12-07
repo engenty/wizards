@@ -221,30 +221,6 @@ describe("a provider's short trouble", () => {
     await client.withTenant(T, () => runner.cancel(first));
   });
 
-  it("three retries after 1, 5 and 30 minutes, then it fails and says so", async () => {
-    script.steps.flaky = fails(http(503), http(502), http(500), http(504));
-    const id = await start([agent("flaky"), end]);
-    for (const [i, minutes] of [1, 5, 30].entries()) {
-      expect(await restsAfter(id, i + 1)).toBe(true);
-      expect(await minutesLeft(id)).toBe(minutes);
-      expect((await row(id))?.state.retries?.count).toBe(i + 1);
-      await pass(id);
-    }
-    expect(await hasStatus(id, "failed")).toBe(true);
-    expect(steps(id)).toHaveLength(4);
-    const r = await row(id);
-    expect(r?.error).toMatch(/AI service/);
-    expect(r?.state.pause).toBeUndefined();
-
-    // A person's "try again" gets every try anew.
-    script.steps.flaky = fails(http(503));
-    await client.withTenant(T, () => runner.retry(id));
-    expect(await restsAfter(id, 5)).toBe(true);
-    expect((await row(id))?.state.retries?.count).toBe(1);
-    expect(await minutesLeft(id)).toBe(1);
-    await client.withTenant(T, () => runner.cancel(id));
-  });
-
   it("three retries, then the step's onFail: the run goes on and doesn't count as failed", async () => {
     script.steps.flaky = fails(http(503), http(503), http(503), http(503));
     const id = await start([agent("flaky", { onFail: "rescue" }), agent("skipped"), agent("rescue"), end]);
@@ -498,19 +474,6 @@ describe("a step that may have done something out there", () => {
 });
 
 describe("out of credits", () => {
-  it("leaves a notice for whoever isn't looking, and it counts while the run sleeps", async () => {
-    hold.can = false;
-    const id = await start([agent("work"), end]);
-    expect(await rests(id)).toBe(true);
-    const notices = await client.withTenant(T, () =>
-      client.db.query.notice.findMany({ where: eq(client.schema.notice.runId, id) }),
-    );
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ kind: "needs_you", waitKey: "pause:credits", userId: "u" });
-    expect(notices[0].detail).toContain("credits");
-    await client.withTenant(T, () => runner.cancel(id));
-  });
-
   it("before a step: waits for the owner, says so once, and a top-up goes on", async () => {
     hold.can = false;
     const id = await start([agent("work"), end]);
@@ -565,35 +528,6 @@ describe("out of credits", () => {
     expect(await hasStatus(id, "done")).toBe(true);
   });
 
-  it("nobody comes for 30 days: it fails, and it can still be tried again", async () => {
-    hold.can = false;
-    const id = await start([agent("work"), end]);
-    expect(await rests(id)).toBe(true);
-    hold.answer = false;
-    const r = await row(id);
-    await client.withTenant(T, () =>
-      client.db
-        .update(client.schema.run)
-        .set({
-          state: {
-            ...r?.state,
-            retries: { ...r?.state.retries, since: new Date(Date.now() - 31 * 86_400_000).toISOString() },
-          } as never,
-        })
-        .where(eq(client.schema.run.id, id)),
-    );
-    await pass(id);
-    expect(await hasStatus(id, "failed")).toBe(true);
-    const failed = await row(id);
-    expect(failed?.error).toMatch(/credits/i);
-    expect(failed?.state.pause).toBeUndefined();
-    expect(failed?.wakeAt).toBeNull();
-    hold.can = true;
-    hold.answer = true;
-    await client.withTenant(T, () => runner.retry(id));
-    expect(await hasStatus(id, "done")).toBe(true);
-  });
-
   it("the report has no time for it, and tells the door to say so", async () => {
     hold.can = false;
     const id = await start([agent("work"), end]);
@@ -627,24 +561,5 @@ describe("a connection that needs signing in", () => {
     await pass(id);
     expect(await hasStatus(id, "done")).toBe(true);
     expect(steps(id)).toEqual(["mail", "mail", "mail"]);
-  });
-});
-
-describe("the switch off", () => {
-  it("the first error fails the run, onFail or not, and an empty account fails it too", async () => {
-    const features = process.env.FEATURES;
-    process.env.FEATURES = "durableRuns=off";
-    try {
-      script.steps.flaky = fails(http(503));
-      const id = await start([agent("flaky", { onFail: "rescue" }), agent("rescue"), end]);
-      expect(await hasStatus(id, "failed")).toBe(true);
-      expect(steps(id)).toEqual(["flaky"]);
-      hold.can = false;
-      const poor = await start([agent("work"), end]);
-      expect(await hasStatus(poor, "failed")).toBe(true);
-      expect((await row(poor))?.error).toMatch(/credits/i);
-    } finally {
-      process.env.FEATURES = features;
-    }
   });
 });

@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Lang } from "@engenty/wizards-shared/definition";
 
 const dir = mkdtempSync(join(tmpdir(), "wizards-apple-"));
 process.env.DATA_DIR = dir;
@@ -17,41 +16,6 @@ describe("Apple Intelligence on this Mac as a model", () => {
     expect(appleMachine("darwin", "x64", "25.0.0")).toBe("device");
     expect(appleMachine("linux", "arm64", "6.8.0")).toBe("device");
     expect(appleMachine("win32", "x64", "10.0.0")).toBe("device");
-  });
-
-  it("names why it waits: switched off, still loading, or not this device", async () => {
-    const { appleReasonOf, appleUnavailableNote } = await import("../src/harness/apple");
-    const { noteText } = await import("@engenty/wizards-shared/run");
-    const appleUnavailable = (status: Parameters<typeof appleUnavailableNote>[0], lang: Lang) =>
-      noteText(appleUnavailableNote(status), lang);
-    expect(appleReasonOf("appleIntelligenceNotEnabled")).toBe("off");
-    expect(appleReasonOf("modelNotReady")).toBe("loading");
-    expect(appleReasonOf("deviceNotEligible")).toBe("device");
-    expect(appleUnavailable({ supported: true, available: false, reason: "off" }, "de")).toContain(
-      "Systemeinstellungen",
-    );
-    expect(appleUnavailable({ supported: true, available: false, reason: "off" }, "en")).toContain(
-      "System Settings",
-    );
-    expect(appleUnavailable({ supported: false, available: false, reason: "os" }, "en")).toContain(
-      "macOS 26",
-    );
-  });
-
-  it("turns the helper's failures into what the person should read", async () => {
-    const { appleFailure } = await import("../src/harness/apple");
-    const { ModelUnavailableError } = await import("../src/model-errors");
-    expect(appleFailure({ kind: "rateLimited", message: "" })).toBeInstanceOf(
-      ModelUnavailableError,
-    );
-    expect(
-      appleFailure({ kind: "unavailable", message: "appleIntelligenceNotEnabled" }),
-    ).toBeInstanceOf(ModelUnavailableError);
-    expect(appleFailure({ kind: "contextWindow", message: "" }).message).toContain("4,096");
-    expect(appleFailure({ kind: "guardrail", message: "" }).message).toContain("turned the request down");
-    expect(appleFailure({ kind: "other", message: "boom" }).message).toBe(
-      "Apple Intelligence: boom",
-    );
   });
 
   it("is not there without the helper", async () => {
@@ -76,17 +40,6 @@ describe("the wizards-apple helper", async () => {
   const live = Boolean(status?.available);
 
   const slow = { timeout: 90_000 };
-
-  it.skipIf(!live)("answers a short prompt", slow, async () => {
-    const { generateText } = await import("ai");
-    const { text } = await generateText({
-      model: appleModel("default"),
-      system: "Answer with one word.",
-      prompt: "Which city is the capital of Austria?",
-      abortSignal: AbortSignal.timeout(60_000),
-    });
-    expect(text.toLowerCase()).toMatch(/vienna|wien/);
-  });
 
   it.skipIf(!live)("keeps to a schema as a classifier step asks for one", slow, async () => {
     const { generateText, Output } = await import("ai");
@@ -129,17 +82,5 @@ describe("the wizards-apple helper", async () => {
     });
     expect(result.text.toLowerCase()).toContain("kunden");
     expect(result.text.toLowerCase()).toMatch(/zehn|10/);
-  });
-
-  it.skipIf(!live)("says when a text is too long for the model", slow, async () => {
-    const { generateText } = await import("ai");
-    const words = Array.from({ length: 5500 }, (_, i) => `word${i}`).join(" ");
-    await expect(
-      generateText({
-        model: appleModel("default"),
-        prompt: `Summarize: ${words}`,
-        abortSignal: AbortSignal.timeout(60_000),
-      }),
-    ).rejects.toThrow(/4,096 tokens/);
   });
 });

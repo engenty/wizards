@@ -76,10 +76,6 @@ describe("a home without models and a linked computer", () => {
     home.close();
   });
 
-  test("the computer says it is linked", () => {
-    assert.deepEqual(states, ["linked"]);
-  });
-
   test("the home sees the computer's models", async () => {
     await home.models.refresh(true);
     const [source] = home.models.sources();

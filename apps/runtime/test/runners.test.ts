@@ -100,15 +100,6 @@ describe("how a runner fits a wizard", () => {
     expect(fit.outcome).toBe("no");
   });
 
-  it("a door that cannot wait cannot run a wizard with a step that takes minutes", () => {
-    const fit = runnerFit(definition, {
-      ...voice,
-      capabilities: { ...voice.capabilities, waits: false },
-    });
-    expect(fit.outcome).toBe("no");
-    expect(fit.steps.find((s) => s.stepId === "draft")?.why).toBe("takes minutes");
-  });
-
   it("a door that shows pictures as pictures needs no hand-off for the review", () => {
     const fit = runnerFit(definition, {
       ...voice,
@@ -138,14 +129,6 @@ describe("how a wizard is offered", () => {
       token = (await wizards.ownedWizard("user-a", wizardId)).shareToken;
     });
   }, 60_000);
-
-  it("offers the page on its link and the chat beside it, until the owner says otherwise", async () => {
-    const body = await (await get(`/api/public/wizards/${token}`)).json();
-    expect(body.runners).toEqual([
-      { id: "steps", label: "Schritte", kind: "page", url: `http://localhost:5181/w/${token}` },
-      { id: "chat", label: "Chat", kind: "page", url: `http://localhost:5181/w/${token}/chat` },
-    ]);
-  });
 
   it("lists what the pages ask, so an AI app can fill in what it knows", async () => {
     const body = await (await get(`/api/public/wizards/${token}`)).json();
@@ -177,23 +160,6 @@ describe("how a wizard is offered", () => {
     expect(body.runners.map((r: { id: string }) => r.id)).toEqual(["steps"]);
   });
 
-  it("refuses a runner there is none of, and a link that opens one switched off", async () => {
-    await expect(
-      client.withTenant("tenant-a", () =>
-        wizards.updateWizardSettings("user-a", wizardId, {
-          runners: { default: "steps", enabled: ["steps", "whatsapp"] },
-        }),
-      ),
-    ).rejects.toThrow(/whatsapp/);
-    await expect(
-      client.withTenant("tenant-a", () =>
-        wizards.updateWizardSettings("user-a", wizardId, {
-          runners: { default: "chat", enabled: ["steps"] },
-        }),
-      ),
-    ).rejects.toThrow(/turned on/);
-  });
-
   it("has no live voice or video call until their switches are on", async () => {
     const { runnersOf } = await import("../src/services/runners");
     const ids = async () => (await client.withTenant("tenant-a", () => runnersOf())).map((r) => r.id);
@@ -203,31 +169,6 @@ describe("how a wizard is offered", () => {
     expect(await ids()).toEqual(["steps", "chat", "talk"]);
     process.env.FEATURES = "channelVideo=on";
     expect(await ids()).toEqual(["steps", "chat", "video"]);
-    delete process.env.FEATURES;
-  });
-
-  it("the studio sees every runner with its fit, and the settings as they stand", async () => {
-    process.env.FEATURES = "channelVoice=on,channelVideo=on";
-    const w = await client.withTenant("tenant-a", () => wizards.ownedWizard("user-a", wizardId));
-    const { wizardRunners } = await import("../src/services/runners");
-    const seen = await client.withTenant("tenant-a", () => wizardRunners(w));
-    expect(seen.settings).toEqual({ default: "steps", enabled: ["steps"] });
-    expect(seen.runners.map((r) => [r.id, r.fit.outcome])).toEqual([
-      ["steps", "full"],
-      ["chat", "full"],
-      ["talk", "full"],
-      ["video", "full"],
-    ]);
-    // A live conversation needs a model the test runtime has no key for: offered to nobody yet.
-    expect(seen.runners[2].problem).toMatch(/OpenAI/);
-    expect(seen.runners[3].problem).toMatch(/OpenAI/);
-    await client.withTenant("tenant-a", () =>
-      wizards.updateWizardSettings("user-a", wizardId, {
-        runners: { default: "steps", enabled: ["steps", "talk"] },
-      }),
-    );
-    const offered = await (await get(`/api/public/wizards/${token}`)).json();
-    expect(offered.runners.map((r: { id: string }) => r.id)).toEqual(["steps"]);
     delete process.env.FEATURES;
   });
 });

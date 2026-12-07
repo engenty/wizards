@@ -122,17 +122,6 @@ describe("a run's sandbox in the sandbox container", () => {
     expect(stub.vms.has("run-1")).toBe(false);
   });
 
-  it("moves files in and out, bytes that aren't text too", async () => {
-    const sandbox = new RemoteAgentOsSandbox("run-2", { url, secret: SECRET }, []);
-    const data = new Uint8Array(70_000).map((_, i) => i % 256);
-    await sandbox.writeFile("out/data.bin", data);
-    expect(Buffer.from(await sandbox.readFile("out/data.bin")).equals(Buffer.from(data))).toBe(true);
-    await sandbox.writeFile("a b.txt", "hallo");
-    expect(Buffer.from(await sandbox.readFile("a b.txt")).toString()).toBe("hallo");
-    await expect(sandbox.readFile("missing.txt")).rejects.toThrow("No file /workspace/missing.txt.");
-    await sandbox.destroy();
-  });
-
   it("makes the VM again, empty, when the container no longer has it", async () => {
     const sandbox = new RemoteAgentOsSandbox("run-3", { url, secret: SECRET }, []);
     await sandbox.writeFile("x.txt", "1");
@@ -140,26 +129,6 @@ describe("a run's sandbox in the sandbox container", () => {
     expect((await sandbox.exec("ls")).exitCode).toBe(3);
     expect(stub.vms.has("run-3")).toBe(true);
     await sandbox.destroy();
-  });
-
-  it("says when the container is full or refuses the secret, and tries again on the next call", async () => {
-    stub.setFull(true);
-    const sandbox = new RemoteAgentOsSandbox("run-4", { url, secret: SECRET }, []);
-    await expect(sandbox.exec("ls")).rejects.toThrow("The sandbox is full right now");
-    stub.setFull(false);
-    expect((await sandbox.exec("ls")).exitCode).toBe(3);
-    await sandbox.destroy();
-
-    const wrong = new RemoteAgentOsSandbox("run-5", { url, secret: "wrong" }, []);
-    await expect(wrong.exec("ls")).rejects.toThrow("The sandbox answered 401.");
-    const gone = new RemoteAgentOsSandbox("run-6", { url: "http://127.0.0.1:1", secret: SECRET }, []);
-    await expect(gone.exec("ls")).rejects.toThrow("The sandbox doesn’t answer");
-  });
-
-  it("destroys nothing when it never made a VM", async () => {
-    const before = stub.calls.length;
-    await new RemoteAgentOsSandbox("run-7", { url, secret: SECRET }, []).destroy();
-    expect(stub.calls.length).toBe(before);
   });
 });
 

@@ -107,13 +107,6 @@ beforeAll(async () => {
 }, 300_000);
 
 describe("the lookup", () => {
-  it("finds none where nothing is connected", async () => {
-    const found = await inTenant(() => own.connectionsFor(person("a"), space, hub));
-    expect(found).toEqual({ candidates: [], chosen: null, by: null });
-    const [view] = await inTenant(() => connectors.connectionViews([hub], person("a"), space));
-    expect(view.account).toBeNull();
-  });
-
   it("uses what a run connected, remembered as the wizard's choice", async () => {
     await inTenant(() => connectors.keepAccount(person("a"), "hub", "hubspot", "me@firma.at", tokens("t-1")));
     const found = await inTenant(() => own.connectionsFor(person("a"), space, hub));

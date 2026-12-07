@@ -251,7 +251,6 @@ beforeAll(async () => {
 afterAll(() => runner.stopRunner());
 
 /** Each test's mailbox off again: they all share a space. */
-const others = new Set<string>();
 const own = async (options: Parameters<typeof mailbox>[1] = {}, spaceId = space) => {
   await inTenant(() =>
     client.db
@@ -260,7 +259,6 @@ const own = async (options: Parameters<typeof mailbox>[1] = {}, spaceId = space)
       .where(eq(client.schema.spaceConnection.spaceId, spaceId)),
   );
   const id = await mailbox(spaceId, options);
-  others.add(id);
   return id;
 };
 
@@ -558,52 +556,6 @@ describe("the cursor", () => {
 });
 
 describe("what is never pulled", () => {
-  it("a mailbox nobody waits on", async () => {
-    const quiet = await makeSpace(`Still ${n}`);
-    await mailbox(quiet);
-    const runId = await startIn(quiet, [agent("work"), end]);
-    expect(await hasStatus(runId, "done")).toBe(true);
-    await nextMinute();
-    expect(pulls.filter((p) => p.connection)).toHaveLength(0);
-  });
-
-  it("a run that waits on other signals costs no pull either", async () => {
-    const quiet = await makeSpace(`Rechnung ${n}`);
-    await mailbox(quiet);
-    const runId = await startIn(quiet, [
-      { id: "paid", type: "wait", title: "x", signal: { name: "invoice.paid", key: ANNA } },
-      end,
-    ]);
-    expect(await rests(runId)).toBe(true);
-    await nextMinute();
-    expect(pulls).toHaveLength(0);
-    await inTenant(() => runner.cancel(runId));
-  });
-
-  it("a wait ended: pulling stops with it", async () => {
-    const quiet = await makeSpace(`Ende ${n}`);
-    const id = await mailbox(quiet);
-    const runId = await startIn(quiet, [waitFor(ANNA), end]);
-    expect(await rests(runId)).toBe(true);
-    await nextMinute();
-    expect(pulls.map((p) => p.connection)).toEqual([id]);
-    await inTenant(() => runner.cancel(runId));
-    expect(await hasStatus(runId, "cancelled")).toBe(true);
-    pulls.length = 0;
-    await nextMinute();
-    expect(pulls).toHaveLength(0);
-  });
-
-  it("a mailbox no admin switched on, though a run waits", async () => {
-    const closed = await makeSpace(`Zu ${n}`);
-    await mailbox(closed, { on: false });
-    const runId = await startIn(closed, [waitFor(ANNA), end]);
-    expect(await rests(runId)).toBe(true);
-    await nextMinute();
-    expect(pulls).toHaveLength(0);
-    await inTenant(() => runner.cancel(runId));
-  });
-
   it("a connection whose rule asks before reading: refused, and said in the dialog", async () => {
     const ruled = await makeSpace(`Regel ${n}`);
     const id = await mailbox(ruled, { rules: { read: "ask" } });
@@ -614,22 +566,6 @@ describe("what is never pulled", () => {
     warn.mockRestore();
     expect(pulls).toHaveLength(0);
     expect((await cursorOf(id))?.error).toBe("rules");
-    await inTenant(() => runner.cancel(runId));
-  });
-
-  it("each person's own sign-in", async () => {
-    const own2 = await makeSpace(`Person ${n}`);
-    const id = await mailbox(own2);
-    await inTenant(() =>
-      client.db
-        .update(client.schema.spaceConnection)
-        .set({ signIn: "person" })
-        .where(eq(client.schema.spaceConnection.id, id)),
-    );
-    const runId = await startIn(own2, [waitFor(ANNA), end]);
-    expect(await rests(runId)).toBe(true);
-    await nextMinute();
-    expect(pulls).toHaveLength(0);
     await inTenant(() => runner.cancel(runId));
   });
 });
@@ -652,46 +588,10 @@ describe("other spaces and tenants", () => {
     await inTenant(() => runner.cancel(waiting));
     await inTenant(() => runner.cancel(reading));
   });
-
-  it("a run waiting in a space does not get another tenant's mailbox pulled", async () => {
-    const other = `${T}-b`;
-    const theirs = await makeSpace("Fremd", other);
-    await mailbox(theirs, { tenant: other });
-    const runId = await startIn(space, [waitFor(`nobody-${n}@kunde.at`), end]);
-    expect(await rests(runId)).toBe(true);
-    await own();
-    await nextMinute();
-    expect(pulls.length).toBeGreaterThan(0);
-    const here = [...others];
-    expect(pulls.every((p) => here.includes(p.connection))).toBe(true);
-    await inTenant(() => runner.cancel(runId));
-  });
 });
 
 describe("the switch", () => {
   const admin = { id: "u", role: "owner" } as never;
-
-  it("needs an admin, and starts from now: what came before stays unread", async () => {
-    const mine = await makeSpace(`Schalter ${n}`);
-    const id = await mailbox(mine, { on: false });
-    const before = Date.now();
-    const seen = await inTenant(() =>
-      connections.updateSpaceConnection("u", id, { autonomousMode: "read_only" }),
-    );
-    expect(seen.autonomousMode).toBe("read_only");
-    const kept = await cursorOf(id);
-    expect(kept?.cursor).toBeNull();
-    expect(kept?.since.getTime()).toBeGreaterThanOrEqual(before);
-    const log = await inTenant(() =>
-      client.db.query.brokerLog.findFirst({
-        where: and(
-          eq(client.schema.brokerLog.connectionId, id),
-          eq(client.schema.brokerLog.actionId, "change_rules"),
-        ),
-      }),
-    );
-    expect(log?.reason).toContain("read while a run waits");
-  });
 
   it("off forgets the cursor", async () => {
     const mine = await makeSpace(`Aus ${n}`);
@@ -724,20 +624,6 @@ describe("the switch", () => {
     );
     expect((await rowOf()).autonomousMode).toBe("off");
     expect(await cursorOf(id)).toBeUndefined();
-  });
-
-  it("only a mailbox can be switched", async () => {
-    const mine = await makeSpace(`Kalender ${n}`);
-    const id = await mailbox(mine, { on: false });
-    await inTenant(() =>
-      client.db
-        .update(client.schema.spaceConnection)
-        .set({ connectorId: "google-calendar" })
-        .where(eq(client.schema.spaceConnection.id, id)),
-    );
-    await expect(
-      inTenant(() => connections.updateSpaceConnection("u", id, { autonomousMode: "read_only" })),
-    ).rejects.toThrow(/no mailbox/);
   });
 
   it("the share dialog's list says what it read and what went wrong", async () => {

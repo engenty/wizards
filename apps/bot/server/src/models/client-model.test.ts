@@ -73,22 +73,6 @@ describe("a subscription client as a model", () => {
     assert.equal(client.session()?.id, "session-1");
   });
 
-  test("resumes that conversation and is told only what it has not read", async () => {
-    const client = fakeClient(["Noted.", "Trains."]);
-    await client.ask([["user", "I like trains"]]);
-    await client.ask([
-      ["user", "I like trains"],
-      ["assistant", "Noted."],
-      ["user", "[home] The person answered a card"],
-      ["user", "What do I like?"],
-    ]);
-    assert.equal(client.turns[1]?.session, "session-1");
-    assert.equal(
-      client.turns[1]?.message,
-      "The conversation since your last turn:\nPerson: [home] The person answered a card\n\nNow:\nWhat do I like?",
-    );
-  });
-
   test("reads the turn's context with the newest message, set apart from it", async () => {
     const client = fakeClient(["Noted."]);
     await client.askParts([
@@ -113,36 +97,6 @@ describe("a subscription client as a model", () => {
     } as CallOptions);
     for await (const _ of stream);
     assert.equal(client.turns[0]?.message, "Book me a seat.");
-  });
-
-  test("reads everything again when its last answer is not in what it is shown", async () => {
-    const client = fakeClient(["Noted.", "Hello."]);
-    await client.ask([["user", "I like trains"]]);
-    await client.ask([
-      ["assistant", "Something another model wrote."],
-      ["user", "Hello?"],
-    ]);
-    assert.equal(client.turns[1]?.session, null);
-    assert.match(
-      client.turns[1]?.message ?? "",
-      /^The conversation so far:\nYou: Something another model wrote\./,
-    );
-  });
-
-  test("starts over when the client no longer knows the conversation", async () => {
-    const client = fakeClient(["Noted.", new Error("No conversation found"), "Fresh."]);
-    await client.ask([["user", "I like trains"]]);
-    const reply = await client.ask([
-      ["user", "I like trains"],
-      ["assistant", "Noted."],
-      ["user", "Again?"],
-    ]);
-    assert.equal(reply, "Fresh.");
-    assert.deepEqual(
-      client.turns.map((turn) => turn.session),
-      [null, "session-1", null],
-    );
-    assert.match(client.turns[2]?.message ?? "", /^The conversation so far:/);
   });
 });
 

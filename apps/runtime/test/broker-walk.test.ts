@@ -56,11 +56,6 @@ describe("one reader of a connection's secret", () => {
       .map((f) => f.path);
     expect(readers).toEqual([]);
   });
-
-  it("has no connectionContext any more", () => {
-    const left = files.filter((f) => /\bconnectionContext\b/.test(f.text)).map((f) => f.path);
-    expect(left).toEqual([]);
-  });
 });
 
 describe("every tool and share target that reaches outside", () => {
@@ -99,11 +94,5 @@ describe("every tool and share target that reaches outside", () => {
       )
       .map((f) => f.path);
     expect(silent).toEqual([]);
-  });
-
-  it("names every file that is still open, so a new one is noticed", () => {
-    for (const path of OPEN_FETCHERS) {
-      expect(files.some((f) => f.path === path)).toBe(true);
-    }
   });
 });

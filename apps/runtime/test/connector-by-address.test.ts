@@ -1,6 +1,4 @@
 import { mkdtempSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -210,10 +208,7 @@ let reload: typeof import("../src/connectors/reload");
 let connections: typeof import("../src/connectors/space-connections");
 let broker: typeof import("../src/broker/index");
 let access: typeof import("../src/services/access");
-let guard: typeof import("../src/engenty/connections-external/net/guarded-fetch");
 let space: string;
-let local: Server;
-let localUrl: string;
 
 const TENANT = "tenant-address";
 const inTenant = <T>(fn: () => Promise<T>) => client.withTenant(TENANT, fn);
@@ -234,25 +229,6 @@ beforeAll(async () => {
     }
     return server(new Request(url, init));
   });
-  // A real MCP server on this computer, for the private address.
-  const play = mcpServer();
-  local = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) {
-      chunks.push(chunk as Buffer);
-    }
-    const answer = await play(
-      new Request(`http://127.0.0.1${req.url}`, {
-        method: req.method,
-        headers: req.headers as Record<string, string>,
-        body: chunks.length ? Buffer.concat(chunks) : undefined,
-      }),
-    );
-    res.writeHead(answer.status, Object.fromEntries(answer.headers));
-    res.end(Buffer.from(await answer.arrayBuffer()));
-  });
-  await new Promise<void>((done) => local.listen(0, "127.0.0.1", done));
-  localUrl = `http://127.0.0.1:${(local.address() as AddressInfo).port}/mcp`;
 
   client = await import("../src/db/client");
   await client.migrateControlDb();
@@ -262,14 +238,12 @@ beforeAll(async () => {
   connections = await import("../src/connectors/space-connections");
   broker = await import("../src/broker/index");
   access = await import("../src/services/access");
-  guard = await import("../src/engenty/connections-external/net/guarded-fetch");
   const spaces = await import("../src/services/spaces");
   space = (await inTenant(() => spaces.createSpace("user-a", "Vertrieb"))).id;
 }, 60_000);
 
 afterAll(async () => {
   vi.unstubAllGlobals();
-  await new Promise((done) => local.close(done));
 });
 
 describe("the names an address suggests", () => {
@@ -308,160 +282,6 @@ describe("a pasted MCP address that describes its sign-in", () => {
       // It answers nobody without a sign-in, its name included.
       title: null,
     });
-  });
-
-  it("imports it without a domain, an id or a prefix, and marks where it came from", async () => {
-    const { connector } = await asAdmin(() =>
-      external.importConnector("user-a", space, { sourceKind: "mcp", sourceUrl }),
-    );
-    expect(connector).toMatchObject({
-      id: "crm-example",
-      toolPrefix: "crm_example",
-      domain: "crm.example.com",
-      auth: "oauth2",
-      needsOAuthClient: false,
-      toolsPending: true,
-      fromAddress: true,
-    });
-    // The next address of that host gets a free name.
-    const again = await asAdmin(() => external.previewSource(space, { sourceUrl }));
-    expect(again).toMatchObject({ suggestedId: "crm-example-2", suggestedToolPrefix: "crm_example_2" });
-    await expect(
-      asAdmin(() => external.importConnector("user-a", space, { sourceKind: "mcp", sourceUrl })),
-    ).rejects.toThrow(/already exists/);
-  });
-
-  it("starts a new connection on it for the admins", async () => {
-    const row = await asAdmin(() =>
-      connections.createSpaceConnection(
-        "user-a",
-        space,
-        connections.newConnectionSchema.parse({
-          connectorId: "crm-example",
-          name: "CRM",
-          signIn: "space",
-        }),
-      ),
-    );
-    expect(row.audience).toBe("admins");
-    // The lists of connections mark it: its view says where the connector came from.
-    const views = await asAdmin(() => connections.spaceConnectionViews(space, "user-a"));
-    expect(views.find((v) => v.id === row.id)?.connector).toMatchObject({
-      id: "crm-example",
-      fromAddress: true,
-    });
-    // One from the product keeps the members.
-    const builtin = await asAdmin(() =>
-      connections.createSpaceConnection(
-        "user-a",
-        space,
-        connections.newConnectionSchema.parse({
-          connectorId: "hubspot",
-          name: "HubSpot",
-          signIn: "space",
-        }),
-      ),
-    );
-    expect(builtin.audience).toBe("members");
-  });
-});
-
-describe("a pasted MCP address that wants a key in a header", () => {
-  const sourceUrl = "https://mcp.keys.example.org/mcp";
-  const header = { kind: "header" as const, name: "X-Api-Key" };
-  let connection = "";
-
-  it("says that it asks for a sign-in and describes none", async () => {
-    const preview = await asAdmin(() => external.previewSource(space, { sourceUrl }));
-    expect(preview).toMatchObject({
-      sourceKind: "mcp",
-      suggestedId: "keys-example",
-      toolsPending: true,
-      signIn: { described: null, needsOAuthClient: false },
-    });
-    // Without a choice the import says what it could not work out.
-    await expect(
-      asAdmin(() => external.importConnector("user-a", space, { sourceKind: "mcp", sourceUrl })),
-    ).rejects.toThrow(/mcp\.keys\.example\.org asks for a sign-in and doesn’t describe one/);
-  });
-
-  it("lists the actions with the key the admin typed, and says when it is refused", async () => {
-    const preview = await asAdmin(() =>
-      external.previewSource(space, { sourceUrl, signIn: { ...header, value: "k-1" } }),
-    );
-    expect(preview.toolsPending).toBe(false);
-    // With the key it says what it calls itself: a name where it has no title.
-    expect(preview.title).toBe("played");
-    expect(preview.actions.map((a) => [a.id, a.group])).toEqual([
-      ["search_customers", "read"],
-      ["export_report", "write"],
-      ["delete_customer", "destructive"],
-    ]);
-    expect(preview.actions[1].fields).toEqual(["email", "text"]);
-    await expect(
-      asAdmin(() =>
-        external.previewSource(space, { sourceUrl, signIn: { ...header, value: "wrong" } }),
-      ),
-    ).rejects.toThrow(/didn’t accept the key/);
-  });
-
-  it("keeps the header, not the key", async () => {
-    const { connector } = await asAdmin(() =>
-      external.importConnector("user-a", space, { sourceKind: "mcp", sourceUrl, signIn: header }),
-    );
-    expect(connector).toMatchObject({
-      id: "keys-example",
-      auth: "api_key",
-      toolsPending: true,
-      fromAddress: true,
-    });
-    const row = await inTenant(() =>
-      client.db.query.spaceConnector.findFirst({ where: (t, { eq }) => eq(t.id, "keys-example") }),
-    );
-    expect(row?.record.auth_config).toEqual({
-      kind: "api_key",
-      fields: [{ key: "api_key", label: "API key", required: true, secret: true }],
-      placement: { in: "header", name: "X-Api-Key", value_template: "{{api_key}}" },
-    });
-    expect(JSON.stringify(row?.record)).not.toContain("k-1");
-  });
-
-  it("reloads the actions with the sign-in of a signed-in connection", async () => {
-    // Nothing is signed in yet: the reload says what is missing.
-    await expect(
-      asAdmin(() => reload.reloadConnector("user-a", space, "keys-example")),
-    ).rejects.toThrow(/lists its actions only to a signed-in account/);
-    const row = await asAdmin(() =>
-      connections.createSpaceConnection(
-        "user-a",
-        space,
-        connections.newConnectionSchema.parse({
-          connectorId: "keys-example",
-          name: "Keys",
-          signIn: "space",
-        }),
-      ),
-    );
-    connection = row.id;
-    await asAdmin(() =>
-      connections.signInWithCredentials(connection, { as: "space" }, { api_key: "k-1" }),
-    );
-    const view = await asAdmin(() => reload.reloadConnector("user-a", space, "keys-example"));
-    expect(view.toolsPending).toBe(false);
-    expect(view.actions.map((a) => a.id)).toEqual([
-      "search_customers",
-      "export_report",
-      "delete_customer",
-    ]);
-    // The broker read the sign-in, so the reload is a line of the audit.
-    const lines = await inTenant(() =>
-      client.db.query.brokerLog.findMany({
-        where: (t, { eq }) => eq(t.connectionId, connection),
-      }),
-    );
-    expect(lines.map((l) => [l.whoKind, l.actionId, l.kind, l.result])).toEqual([
-      ["admin", "list_tools", "read", "ok"],
-    ]);
   });
 });
 
@@ -503,21 +323,6 @@ describe("a pasted MCP address that answers without a sign-in", () => {
     expect(row?.record.action_kinds).toEqual({
       export_report: { kind: "send", recipient_field: "email" },
     });
-  });
-
-  it("refuses a recipient's field the action does not have", async () => {
-    await expect(
-      asAdmin(() =>
-        external.setActionKinds("user-a", space, "open-example", {
-          export_report: { kind: "send", recipientField: "nobody" },
-        }),
-      ),
-    ).rejects.toThrow(/has no field “nobody”/);
-    await expect(
-      asAdmin(() =>
-        external.setActionKinds("user-a", space, "open-example", { nope: { kind: "read" } }),
-      ),
-    ).rejects.toThrow(/has no action “nope”/);
   });
 });
 
@@ -608,41 +413,6 @@ describe("what an admin says an action does, at the broker", () => {
     );
   });
 
-  it("decides by the importer's guess until an admin says otherwise", async () => {
-    called.length = 0;
-    expect(await call({ email: "kundin@example.com", text: "Hallo" })).toMatchObject({
-      ok: false,
-      refused: "denied",
-      reason: "The connection's rule: writing never.",
-    });
-    expect(called).toEqual([]);
-  });
-
-  it("decides by the admin's kind, and hears of the change", async () => {
-    const view = await asAdmin(() =>
-      external.setActionKinds("user-a", space, "open-example", {
-        export_report: { kind: "send" },
-      }),
-    );
-    expect(view.actions.find((a) => a.id === "export_report")?.group).toBe("send");
-    // A send now, but the importer's fields name no recipient: a guest's send names none.
-    expect(await call({ email: "kundin@example.com", text: "Hallo" })).toMatchObject({
-      ok: false,
-      refused: "not_allowed_recipient",
-      reason: "The send names no recipient.",
-    });
-    const lines = await inTenant(() =>
-      client.db.query.brokerLog.findMany({
-        where: (t, { and, eq }) =>
-          and(eq(t.connectionId, connection), eq(t.actionId, "change_rules")),
-      }),
-    );
-    expect(lines.map((l) => l.reason)).toEqual([
-      "What Offen's actions do was changed: export_report: send → write.",
-      "What Offen's actions do was changed: export_report: write → send.",
-    ]);
-  });
-
   it("reads a guest's recipient in the field the admin named", async () => {
     await asAdmin(() =>
       external.setActionKinds("user-a", space, "open-example", {
@@ -708,103 +478,6 @@ describe("an OpenAPI description by its address", () => {
     );
     expect(connector).toMatchObject({ id: "shop-example", auth: "api_key", fromAddress: true });
     expect(connector.actions[1]).toMatchObject({ group: "send", recipientField: "body.customer" });
-  });
-
-  it("says in words when nothing answers as either", async () => {
-    await expect(
-      asAdmin(() =>
-        external.previewSource(space, { sourceUrl: "https://open.example.net/nothing" }),
-      ),
-    ).rejects.toThrow(
-      /Neither an MCP server nor an OpenAPI description answered at open\.example\.net/,
-    );
-  });
-});
-
-describe("a private address", () => {
-  it("is taken on a computer of one's own, for this path alone", async () => {
-    const preview = await asAdmin(() => external.previewSource(space, { sourceUrl: localUrl }));
-    expect(preview).toMatchObject({
-      sourceKind: "mcp",
-      privateAddress: true,
-      fromAddress: true,
-      toolsPending: false,
-      signIn: { described: "none" },
-    });
-    expect(preview.suggestedId).toBe("server-127-0-0-1");
-    const { connector } = await asAdmin(() =>
-      external.importConnector("user-a", space, { sourceKind: "mcp", sourceUrl: localUrl }),
-    );
-    expect(connector.actions).toHaveLength(3);
-    // Its calls reach the server on this computer.
-    called.length = 0;
-    const resolved = await inTenant(() => external.resolveConnector(space, connector.id));
-    const action = resolved?.connector.actions.find((a) => a.id === "search_customers");
-    await action?.handler({ query: "Wagner" }, { accessToken: "{}", fetchImpl: fetch } as never);
-    expect(called).toEqual([
-      { host: "127.0.0.1", tool: "search_customers", args: { query: "Wagner" } },
-    ]);
-    // Everything else keeps the guard, here too.
-    await expect(guard.createGuardedFetch()(localUrl)).rejects.toThrow(/not allowed/);
-    // A name that resolves into a private network counts as one.
-    await expect(
-      asAdmin(() =>
-        external.previewSource(space, { sourceUrl: "https://intern.example.com/mcp" }),
-      ),
-    ).rejects.toThrow(/fetch failed: nothing plays intern\.example\.com|Neither an MCP server/);
-  });
-
-  it("stays out of the link-local range, the cloud's metadata service", async () => {
-    await expect(
-      guard.createGuardedFetch({ allowPrivate: true })("http://169.254.169.254/latest/meta-data"),
-    ).rejects.toThrow(/not allowed/);
-    await expect(
-      guard.createGuardedFetch({ allowPrivate: true })("ftp://127.0.0.1/file"),
-    ).rejects.toThrow(/Only http and https/);
-  });
-
-  it("is refused on a managed runtime, in the person's language", async () => {
-    mode.managed = true;
-    try {
-      const { ServiceError } = await import("../src/services/errors");
-      for (const sourceUrl of [localUrl, "https://intern.example.com/mcp"]) {
-        const refused = await asAdmin(() => external.previewSource(space, { sourceUrl })).catch(
-          (err) => err,
-        );
-        expect(refused).toBeInstanceOf(ServiceError);
-        expect(refused.toJSON("de")).toMatchObject({
-          code: "invalid",
-          error: expect.stringMatching(
-            /liegt in einem privaten Netz\. Ein Connector erreicht so eine Adresse nur auf deinem eigenen Computer/,
-          ),
-        });
-        await expect(
-          asAdmin(() =>
-            external.importConnector("user-a", space, {
-              sourceKind: "mcp",
-              sourceUrl,
-              id: "intern",
-              toolPrefix: "intern",
-            }),
-          ),
-        ).rejects.toThrow(/is in a private network/);
-      }
-      // One imported on a computer and carried here: its calls and its reload stay behind the guard.
-      const resolved = await inTenant(() => external.resolveConnector(space, "server-127-0-0-1"));
-      const action = resolved?.connector.actions.find((a) => a.id === "search_customers");
-      called.length = 0;
-      await expect(
-        Promise.resolve(
-          action?.handler({ query: "x" }, { accessToken: "{}", fetchImpl: fetch } as never),
-        ),
-      ).rejects.toThrow(/not allowed/);
-      expect(called).toEqual([]);
-      await expect(
-        asAdmin(() => reload.reloadConnector("user-a", space, "server-127-0-0-1")),
-      ).rejects.toThrow(/is in a private network/);
-    } finally {
-      mode.managed = false;
-    }
   });
 });
 

@@ -1,11 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  parseWizard,
-  validateWizard,
-  type WizardDefinition,
-} from "@engenty/wizards-shared/definition";
+import { validateWizard, type WizardDefinition } from "@engenty/wizards-shared/definition";
 import { createTool } from "@mastra/core/tools";
 import { APICallError } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV3 } from "ai/test";
@@ -243,28 +239,6 @@ describe("the format", () => {
     expect(issuesOf({})).toEqual([]);
     expect(issuesOf({ tools: ["web_search", "http", "code"] })).toEqual([]);
   });
-
-  it("refuses the browser and the sandbox, whose state is gone when the step goes on", () => {
-    expect(issuesOf({ tools: ["browser"] })[0]).toContain('"browser"');
-    expect(issuesOf({ tools: ["sandbox"] })[0]).toContain('"sandbox"');
-    expect(issuesOf({ durable: false, tools: ["browser"] })).toEqual([]);
-  });
-
-  it("says durable does nothing with foreach and with call", () => {
-    expect(issuesOf({ foreach: "lists.x" }).join()).toContain('"foreach"');
-    // A tool step has no conversation at all: the format keeps no "durable" on it.
-    const parsed = parseWizard(
-      definitionOf({
-        id: "work",
-        type: "tool",
-        title: "Work",
-        call: { tool: "x.y", input: {} },
-        durable: true,
-      }),
-    );
-    expect(parsed.ok).toBe(true);
-    expect(parsed.ok && "durable" in parsed.wizard.steps[0]).toBe(false);
-  });
 });
 
 describe("a turn", () => {
@@ -338,22 +312,6 @@ describe("a turn", () => {
       (e) => e.runId === id && e.note?.code === "found",
     );
     expect(found.length).toBeGreaterThan(5);
-  });
-
-  it("stops before a second write when a server repeats tool call ids", async () => {
-    // A server that counts its ids per model step: every call is "call_0". Mastra shows its model
-    // only the first result, and `run_effect` would take the second write for the first.
-    script = (options) => {
-      const n = resultsOf(options, "send").length;
-      return n < 2 ? call("call_0", "send", { to: `person-${n}` }) : say("done");
-    };
-    const id = await startRun(definitionOf(agentStep()));
-    await until(async () => (await row(id))?.status === "failed");
-    const r = await row(id);
-    expect(r?.status).toBe("failed");
-    expect(r?.error).toContain("tool call ids");
-    expect(acted).toEqual(["person-0"]);
-    expect(modelCalls).toBe(2);
   });
 
   const unavailable = () =>

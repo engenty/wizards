@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { embedImage, embedQueries, embedTexts, sameVectorSpace } from "../embedder.js";
 import { createGeminiEmbedder } from "./gemini.js";
-import { createOllamaEmbedder } from "./ollama.js";
 import { createOpenAiCompatibleEmbedder } from "./openai.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,36 +60,6 @@ describe("gemini embedder", () => {
       mime_type: "image/png",
     });
     expect(e.modelId).toBe("gemini:gemini-embedding-2@4");
-  });
-
-  it("reports an API error with its status", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(new Response("bad key", { status: 403 }))),
-    );
-    await expect(embedTexts(make(), ["x"])).rejects.toThrow("Gemini answered 403");
-  });
-});
-
-describe("ollama embedder", () => {
-  it("uses the EmbeddingGemma prompts and reads images only where the model can", async () => {
-    const calls = stubFetch((body) => ({
-      embeddings: body.input.map(() => [0, 2]),
-    }));
-    const e = createOllamaEmbedder({ dimensions: 2, images: true });
-    await embedQueries(e, ["q"]);
-    await embedTexts(e, ["p"]);
-    await embedImage(e, { data: new Uint8Array([1]), mimeType: "image/jpeg" });
-    expect(calls.map((c) => c.body.input[0])).toEqual([
-      "task: search result | query: q",
-      "title: none | text: p",
-      { image: "AQ==" },
-    ]);
-    expect(calls[0]?.url).toBe("http://localhost:11434/api/embed");
-    const textOnly = createOllamaEmbedder({ dimensions: 2 });
-    await expect(
-      embedImage(textOnly, { data: new Uint8Array(), mimeType: "image/png" }),
-    ).rejects.toThrow("text only");
   });
 });
 

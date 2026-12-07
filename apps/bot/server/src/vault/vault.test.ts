@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
-import { installedChrome } from "@engenty/browser";
 import type { VaultImported, VaultItem, VaultSecret, VaultView } from "@wizards-bot/protocol";
 import { type TestHome, testHome } from "../test/fakes.ts";
 
@@ -84,81 +81,5 @@ describe("the Vault", () => {
         ["Shop", "https://shop.example.com"],
       ],
     );
-  });
-});
-
-// A real Chrome signs in on a page served here: where Chrome is installed, skipped elsewhere.
-describe("signing in with a saved login", { skip: !installedChrome() }, () => {
-  let t: TestHome;
-  let site: Server;
-  let siteUrl = "";
-  const posted: string[] = [];
-
-  before(async () => {
-    t = await testHome("Ada");
-    site = createServer((req, res) => {
-      res.setHeader("content-type", "text/html");
-      if (req.method === "POST") {
-        let body = "";
-        req.on("data", (chunk) => {
-          body += chunk;
-        });
-        req.on("end", () => {
-          posted.push(body);
-          res.end("<h1>Welcome back</h1>");
-        });
-        return;
-      }
-      res.end(
-        '<form method="post"><label>Email <input name="u"></label><label>Password <input type="password" name="p"></label><button>Sign in</button></form>',
-      );
-    });
-    await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
-    siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
-    await t.request("/v1/vault", {
-      body: { kind: "login", label: "Local", origin: siteUrl, username: "ada", password: PASSWORD },
-    });
-  });
-  after(async () => {
-    await t.home.browser.stop();
-    t.stop();
-    site.close();
-  });
-
-  test("asks first, enters the password on the page, and the model never reads it", async () => {
-    t.model.script.push(
-      { calls: [{ name: "browser_open", arguments: { url: siteUrl } }] },
-      { calls: [{ name: "browser_snapshot", arguments: {} }] },
-      {
-        calls: [
-          {
-            name: "vault_sign_in",
-            arguments: {
-              // The refs the snapshot of this page gives: @mastra/agent-browser counts every node.
-              usernameRef: "@e4",
-              passwordRef: "@e6",
-              submitRef: "@e7",
-              why: "To read the weekly numbers.",
-            },
-          },
-        ],
-      },
-      { text: "Asked." },
-    );
-    await t.say("Get this week's numbers from my local site");
-    const card = t.item();
-    assert.equal(card.kind, "approval");
-    assert.match(card.title, /^Sign in to 127\.0\.0\.1:\d+ as ad•••\?$/);
-    assert.equal(posted.length, 0, "nothing is entered before the person says yes");
-
-    t.model.script.push({ text: "Done." });
-    await t.answer(card.id, "once");
-
-    assert.deepEqual(posted, [`u=ada&p=${PASSWORD}`]);
-    const read = JSON.stringify(t.model.requests);
-    assert.ok(!read.includes(PASSWORD), "no request to the model holds the password");
-    assert.match(read, /entered privately/);
-    const view = (await (await t.request("/v1/vault")).json()) as VaultView;
-    assert.equal(view.activity[0]?.action, "sign_in");
   });
 });

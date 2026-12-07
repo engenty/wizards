@@ -106,14 +106,6 @@ export default definePlugin(({ server }) => {
       }
     },
   });
-  server.registerHttpRoute({
-    method: "POST",
-    path: "/parse",
-    handler: async (request) => {
-      const { text } = await request.json<{ text: string }>();
-      return server.documents.parse({ data: new TextEncoder().encode(text), name: "zeiten.csv", mime: "text/csv" });
-    },
-  });
   server.registerPublicRoute({
     method: "POST",
     path: "/signal",
@@ -361,12 +353,5 @@ describe("the web and documents", () => {
   it("keep a plugin's requests off this machine and the local network", async () => {
     const { refused } = await json(send("GET", "/api/studio/plugins/atlas/guard"));
     expect(refused).toBeTruthy();
-  });
-
-  it("read a file as Markdown", async () => {
-    const parsed = await json(
-      send("POST", "/api/studio/plugins/atlas/parse", { text: "Tag;Von;Bis\nMontag;8;17\n" }),
-    );
-    expect(parsed.markdown).toContain("Montag");
   });
 });

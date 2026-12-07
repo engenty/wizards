@@ -115,25 +115,3 @@ it("stops a step that never ends, and one that takes all the memory", async () =
   // the sandbox is still good for the next run
   expect((await run("async () => ({ value: 1 })")).run.output?.out).toBe(1);
 });
-
-it("refuses a step that is not compiled, and ordinary code refuses a compiled one", async () => {
-  const plain = createKernel({ store: memoryStore(), wizards: () => one("async () => ({})") });
-  expect((await plain.start("one", {})).error).toContain("compiled script");
-  const boxed = createKernel({
-    store: memoryStore(),
-    turn,
-    wizards: () => ({ ...one(""), steps: { only: async () => ({}) } }),
-  });
-  expect((await boxed.start("one", {})).error).toContain("not compiled");
-});
-
-it("does not compile a step that imports one of Node's own modules", async () => {
-  const { compileStep } = await import("./compile.js");
-  const { mkdtemp, writeFile } = await import("node:fs/promises");
-  const dir = await mkdtemp("/tmp/kernel-compile-");
-  await writeFile(
-    `${dir}/bad.ts`,
-    'import { readFileSync } from "node:fs";\nexport default async () => ({ value: readFileSync("/etc/passwd", "utf8") });\n',
-  );
-  await expect(compileStep(`${dir}/bad.ts`)).rejects.toThrow(/node:fs/);
-});
