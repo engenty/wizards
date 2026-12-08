@@ -14,22 +14,22 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.6",
-    "hono": "^4.13.19"
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
   },
   "devDependencies": {
     "@engenty/wizards-runner": "workspace:*",
     "@engenty/wizards-shared": "workspace:*",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.2.1",
-    "concurrently": "^10.0.6",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6",
-    "vitest": "^5.1.0"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

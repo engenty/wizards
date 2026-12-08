@@ -34,14 +34,14 @@
   },
   "devDependencies": {
     "@engenty/wizards-shared": "workspace:*",
-    "@executor-js/emulate": "0.14.2",
+    "@executor-js/emulate": "0.17.9",
     "@executor-js/plugin-openapi": "1.6.11",
     "@executor-js/sdk": "1.6.11",
-    "@types/node": "^26.6.6",
-    "effect": "4.0.0-beta.103",
+    "@types/node": "^26.6.11",
+    "effect": "4.2.0",
     "miniflare": "^4.20251011.0",
     "typescript": "~7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
