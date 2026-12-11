@@ -89,7 +89,7 @@
     "@ai-sdk/openai": "^4.0.109",
     "@ai-sdk/openai-compatible": "3.0.94",
     "@modelcontextprotocol/server": "2.4.0",
-    "cross-spawn": "7.0.6"
+    "cross-spawn": "7.1.1"
   },
   "peerDependencies": {
     "ai": ">=7.0.0"
