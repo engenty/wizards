@@ -37,12 +37,12 @@
     "sandbox:add": "tsx apps/runtime/src/sandbox/install.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.0",
+    "@biomejs/biome": "2.6.11",
     "@engenty/wizards-shared": "workspace:*",
-    "concurrently": "^10.0.6",
-    "fflate": "0.8.3",
+    "concurrently": "^10.1.0",
+    "fflate": "0.8.4",
     "git-cliff": "^2.14.2",
-    "tsx": "^4.23.15",
-    "typescript": "~7.0.2"
+    "tsx": "^4.23.16",
+    "typescript": "~7.1.2"
   }
 }
